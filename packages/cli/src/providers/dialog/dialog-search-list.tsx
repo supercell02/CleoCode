@@ -1,4 +1,4 @@
-import { useCallback , useRef, useState , type ReactNode} from 'react';
+import { useCallback, useEffect, useRef, useState, type ReactNode } from 'react';
 import { TextAttributes, type InputRenderable, type ScrollBoxRenderable } from '@opentui/core';
 import { useKeyboard} from '@opentui/react';
 import { useKeyboardLayer } from '../keyboard-layer';
@@ -15,6 +15,10 @@ type DialogSearchListProps<T> = {
     getKey: (item: T) => string;
     placeholder?: string;
     emptyText?: ReactNode;
+    /** Row selected when the list opens (e.g. the current choice). */
+    initialSelectedIndex?: number;
+    /** Items shown only while the user is searching (hidden for an empty query). */
+    searchOnly?: (item: T) => boolean;
 };
 
 export function DialogSearchList<T>({
@@ -26,13 +30,24 @@ export function DialogSearchList<T>({
     getKey,
     placeholder="Search...",
     emptyText="No results found",
+    initialSelectedIndex = 0,
+    searchOnly,
 }: DialogSearchListProps<T>) {
-    const [selectedIndex, setSelectedIndex] = useState(0);
+    const [selectedIndex, setSelectedIndex] = useState(initialSelectedIndex);
     const [searchValue, setSearchValue] = useState('');
     const inputRef = useRef<InputRenderable>(null);
     const scrollBoxRef = useRef<ScrollBoxRenderable>(null);
     const { isTopLayer } = useKeyboardLayer();
     const {colors} = useTheme();
+
+    // Keep a preselected row in view when it is below the first screen.
+    useEffect(() => {
+        if (initialSelectedIndex >= MAX_VISIBLE_ITEMS) {
+            scrollBoxRef.current?.scrollTo(initialSelectedIndex - MAX_VISIBLE_ITEMS + 1);
+        }
+        // Mount only: later moves are handled by the arrow keys.
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, []);
 
     const handleContentChange = useCallback(()=>{
         const text = inputRef.current?.value ?? "";
@@ -45,9 +60,11 @@ export function DialogSearchList<T>({
         }
     }, []);
 
-    const filtered = searchValue 
-    ? items.filter((item) => filterFn(item, searchValue)) 
-    : items;
+    const filtered = searchValue
+    ? items.filter((item) => filterFn(item, searchValue))
+    : searchOnly
+      ? items.filter((item) => !searchOnly(item))
+      : items;
 
     const visibleHeight = Math.min(filtered.length, MAX_VISIBLE_ITEMS);
 

@@ -63,12 +63,41 @@ test("/models: shows BYOK models for a saved key, search and select", async () =
         return frames.at(-1)!;
     };
 
-    expect(await frame()).toContain("CleoCode › gpt-5.4");
+    // Level 1: providers, current one (CleoCode) marked; no models yet.
+    let screen = await frame();
+    expect(screen).toContain("• CleoCode ›");
+    expect(screen).toMatch(/NVIDIA ›\s+\d+ models · your key/);
+    expect(screen).toContain("Add another provider key");
+    expect(screen).not.toContain("Kimi K3.1 Pro");
+
+    // Level 2: open NVIDIA → its models only, no provider prefix.
+    mockInput.pressArrow("down");
+    await frame();
+    mockInput.pressEnter();
+    screen = await frame();
+    expect(screen).toContain("‹ All providers");
+    expect(screen).toContain("NVIDIA · ");
+    expect(screen).toContain("Kimi K3.1 Pro");
+    expect(screen).not.toContain("gpt-5.4");
 
     await mockInput.typeText("kimi");
-    const screen = await frame();
-    expect(screen).toContain("NVIDIA › Kimi K3.1 Pro");
+    screen = await frame();
+    expect(screen).toContain("Kimi K3.1 Pro");
     expect(screen).toMatch(/tools · reasoning · 1M · (free|n\/a)/);
+    expect(screen).toContain("‹ All providers"); // the way back stays
+
+    // Back to providers via the first row.
+    mockInput.pressArrow("up");
+    await frame();
+    mockInput.pressEnter();
+    screen = await frame();
+    expect(screen).toContain("• CleoCode ›");
+    expect(screen).not.toContain("‹ All providers");
+
+    // Searching on the provider level also finds models, with their provider.
+    await mockInput.typeText("kimi");
+    screen = await frame();
+    expect(screen).toContain("NVIDIA › Kimi K3.1 Pro");
 
     mockInput.pressEnter();
     await frame();

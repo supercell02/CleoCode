@@ -122,6 +122,86 @@ export function buildModelList(mode: ModeType, catalog: CatalogIndex | undefined
     return items;
 }
 
+// ---- two-level /models: providers → models ---------------------------------
+
+/** Key of the CleoCode (credits) group in the provider list. */
+export const CLEOCODE_PROVIDER_KEY = "cleocode";
+
+export type ProviderListItem =
+    | {
+          kind: "provider";
+          /** CLEOCODE_PROVIDER_KEY or a provider id. */
+          id: string;
+          label: string;
+          /** Models shown for this provider in the current mode (custom entry not counted). */
+          count: number;
+          detail: string;
+      }
+    | { kind: "add-key"; id: string; label: string };
+
+/** Which provider-list entry a model belongs to. */
+export function providerKeyOf(item: ModelListItem): string | null {
+    switch (item.kind) {
+        case "platform":
+            return CLEOCODE_PROVIDER_KEY;
+        case "byok":
+            return item.provider;
+        case "custom":
+            return item.provider.id;
+        case "add-key":
+            return null;
+    }
+}
+
+/** Provider key for a saved model id (`gpt-5.4` → cleocode, `nvidia:x` → nvidia). */
+export function providerKeyOfModelId(id: string): string {
+    return parseQualifiedModelId(id)?.provider ?? CLEOCODE_PROVIDER_KEY;
+}
+
+/**
+ * First level of `/models`: CleoCode, then each provider the user has a key
+ * for (same order as the flat list), then "Add a provider key…". Built from
+ * `buildModelList`, so mode filtering and counts always agree.
+ */
+export function buildProviderList(models: readonly ModelListItem[], catalog: CatalogIndex | undefined): ProviderListItem[] {
+    const order: string[] = [];
+    const counts = new Map<string, number>();
+    let addKey: ModelListItem | undefined;
+    for (const item of models) {
+        if (item.kind === "add-key") {
+            addKey = item;
+            continue;
+        }
+        const key = providerKeyOf(item)!;
+        if (!counts.has(key)) {
+            order.push(key);
+            counts.set(key, 0);
+        }
+        if (item.kind !== "custom") counts.set(key, counts.get(key)! + 1);
+    }
+
+    const plural = (n: number) => `${n} model${n === 1 ? "" : "s"}`;
+    const result: ProviderListItem[] = order.map((key) => {
+        const count = counts.get(key)!;
+        return key === CLEOCODE_PROVIDER_KEY
+            ? { kind: "provider", id: key, label: "CleoCode", count, detail: `${plural(count)} · CleoCode credits` }
+            : { kind: "provider", id: key, label: providerLabel(key, catalog), count, detail: `${plural(count)} · your key` };
+    });
+    if (addKey) result.push({ kind: "add-key", id: addKey.id, label: addKey.label });
+    return result;
+}
+
+/** Second level: the models (and "Custom model id…") of one provider. */
+export function modelsForProvider(models: readonly ModelListItem[], key: string): ModelListItem[] {
+    return models.filter((item) => providerKeyOf(item) === key);
+}
+
+export function matchesProviderItem(item: ProviderListItem, query: string): boolean {
+    const q = query.trim().toLowerCase();
+    if (!q) return true;
+    return [item.label, item.id].some((text) => text.toLowerCase().includes(q));
+}
+
 export function matchesModelItem(item: ModelListItem, query: string): boolean {
     const q = query.trim().toLowerCase();
     if (!q) return true;

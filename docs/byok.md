@@ -13,7 +13,8 @@ You still sign in to CleoCode (`/login`), because sessions and history live on t
 1. **Add a key.** Run `/keys`, pick a provider (type to search), choose **Set key** and paste the key. The input is hidden.
    - CleoCode first checks the key with the provider: one free request, sent straight from your computer.
    - Then it saves the key in your OS keychain.
-2. **Pick a model.** Run `/models`. Models from providers you have a key for appear under the provider's name, for example `NVIDIA › Kimi K3.1 Pro`.
+2. **Pick a model.** Run `/models`. It first lists providers: CleoCode, then each provider you have a key for, with its model count. Pick one to see its models; **‹ All providers** goes back.
+   - Typing on the provider list also finds models from every provider, shown as `NVIDIA › Kimi K3.1 Pro`.
    - Featured models come first. Type to search the rest.
    - Each row shows badges: `tools`, `reasoning`, context size, and price per 1M tokens in/out.
    - **Custom model id…** lets you enter any id the provider accepts, for example `openrouter:some/new-model`.

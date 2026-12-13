@@ -22,7 +22,7 @@ Routes (`packages/cli/src/index.tsx`):
 
 ## Models dialog
 
-`/models` lists the CleoCode models (`SUPPORTED_CHAT_MODELS`, default `gpt-5.4`) and, for every provider you have a key for, its models from the catalog (`NVIDIA › …`). Featured models come first; type to search. Badges show `tools`, `reasoning`, context size and price per 1M tokens in/out. **Custom model id…** accepts any `provider:modelId`. In BUILD mode, models without tool calling are hidden. The choice is saved in `~/.cleocode/config.json`.
+`/models` has two levels. First the providers: CleoCode (`SUPPORTED_CHAT_MODELS`, default `gpt-5.4`), each provider you have a key for (with a model count), and "Add a provider key". Pick a provider to see its models (catalog models, featured first); **‹ All providers** goes back. Your current provider and model are pre-selected. Typing on the provider list also searches models across all providers. Badges show `tools`, `reasoning`, context size and price per 1M tokens in/out. **Custom model id…** accepts any `provider:modelId`. In BUILD mode, models without tool calling are hidden. The choice is saved in `~/.cleocode/config.json`.
 
 ## Your own keys
 

@@ -18,6 +18,9 @@ import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } fro
 import { lacksTools,
     ByokError,
     buildModelList,
+    buildProviderList,
+    modelsForProvider,
+    providerKeyOfModelId,
     checkCustomModelListed,
     isUsableModel,
     loadPreferredModel,
@@ -152,6 +155,37 @@ describe("custom model ids (D4)", () => {
             throw new TypeError("offline");
         }) as unknown as typeof fetch;
         expect(await checkCustomModelListed(nvidia, KEY, "meta/not-there", offline)).toBeNull();
+    });
+});
+
+describe("/models providers → models", () => {
+    test("providers: CleoCode first, then keyed providers with counts, then add-key", async () => {
+        await setKey("nvidia", KEY);
+        const models = buildModelList("PLAN", catalog);
+        const providers = buildProviderList(models, catalog);
+        expect(providers.map((entry) => entry.id)).toEqual(["cleocode", "nvidia", "add-key"]);
+        expect(providers[0]).toMatchObject({ label: "CleoCode", detail: expect.stringContaining("CleoCode credits") });
+        const nvidia = providers[1]!;
+        expect(nvidia.kind === "provider" && nvidia.label).toBe("NVIDIA");
+        // Counts the models shown, not the "Custom model id…" entry.
+        const nvidiaModels = modelsForProvider(models, "nvidia");
+        expect(nvidia.kind === "provider" && nvidia.count).toBe(nvidiaModels.filter((m) => m.kind === "byok").length);
+        expect(nvidiaModels.at(-1)?.kind).toBe("custom");
+        expect(modelsForProvider(models, "cleocode").every((m) => m.kind === "platform")).toBe(true);
+    });
+
+    test("BUILD counts only tool-capable models", async () => {
+        await setKey("nvidia", KEY);
+        const count = (mode: "BUILD" | "PLAN") => {
+            const entry = buildProviderList(buildModelList(mode, catalog), catalog).find((e) => e.id === "nvidia");
+            return entry?.kind === "provider" ? entry.count : -1;
+        };
+        expect(count("BUILD")).toBeLessThan(count("PLAN"));
+    });
+
+    test("current model → its provider", () => {
+        expect(providerKeyOfModelId("gpt-5.4")).toBe("cleocode");
+        expect(providerKeyOfModelId("nvidia:moonshotai/kimi-k3.1-pro")).toBe("nvidia");
     });
 });
 
