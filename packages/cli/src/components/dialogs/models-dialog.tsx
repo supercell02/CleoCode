@@ -1,7 +1,8 @@
 /**
- * `/models`: two levels. First the providers (CleoCode, then each provider
- * you have a key for, then "Add a provider key…"); pick one to see its
- * models. Typing on the provider level also finds models from every
+ * `/models`: two levels. First the companies (OpenAI, Anthropic, and each
+ * provider you have a key for), then "Add a provider key…"; pick one to see
+ * its models. Where a company has both CleoCode-billed models and your own
+ * key, each row says which bills it. Typing on the provider level also finds models from every
  * provider. Tool-less models are hidden in BUILD mode. "Custom model id…"
  * takes any id (decision D4).
  */
@@ -18,6 +19,7 @@ import { useCatalogIndex } from "../../lib/catalog";
 import { getKey, useKeyStoreVersion } from "../../lib/key-store";
 import {
     buildModelList,
+    billingTag,
     buildProviderList,
     checkCustomModelListed,
     matchesModelItem,
@@ -52,6 +54,12 @@ export const ModelsDialogContent = ({ mode, currentModel, onSelectModel }: Model
     const [openProvider, setOpenProvider] = useState<string | null>(null);
     const [customFor, setCustomFor] = useState<ProviderDefinition | null>(null);
     const currentProvider = providerKeyOfModelId(currentModel);
+    // Companies with both CleoCode-billed models and the user's own key.
+    const mixed = useMemo(
+        () => new Set(providers.filter((p) => p.kind === "provider" && p.creditsCount > 0 && p.hasKey).map((p) => p.id)),
+        [providers],
+    );
+    const tagFor = (item: ModelListItem) => (mixed.has(providerKeyOf(item) ?? "") ? billingTag(item) : null);
 
     const choose = useCallback(
         (id: string) => {
@@ -109,7 +117,7 @@ export const ModelsDialogContent = ({ mode, currentModel, onSelectModel }: Model
                                 ‹ All providers
                             </text>
                         ) : (
-                            <ModelRow item={entry.item} selected={isSelected} current={entry.id === currentModel} />
+                            <ModelRow item={entry.item} selected={isSelected} current={entry.id === currentModel} tag={tagFor(entry.item)} />
                         )
                     }
                     getKey={(entry) => entry.id}
@@ -155,6 +163,7 @@ export const ModelsDialogContent = ({ mode, currentModel, onSelectModel }: Model
                         selected={isSelected}
                         current={entry.item.id === currentModel}
                         prefix={`${entry.providerLabel} › `}
+                        tag={tagFor(entry.item)}
                     />
                 ) : (
                     <ProviderRow entry={entry} selected={isSelected} current={entry.id === currentProvider} />
@@ -195,11 +204,14 @@ function ModelRow({
     selected,
     current,
     prefix = "",
+    tag = null,
 }: {
     item: ModelListItem;
     selected: boolean;
     current: boolean;
     prefix?: string;
+    /** "credits" / "your key", only where a company has both. */
+    tag?: string | null;
 }) {
     const fg = selected ? "black" : "white";
     return (
@@ -215,7 +227,7 @@ function ModelRow({
                 fg={selected ? "black" : undefined}
                 attributes={selected ? undefined : TextAttributes.DIM}
             >
-                {item.badges.join(" · ")}
+                {(tag ? [tag, ...item.badges] : item.badges).join(" · ")}
             </text>
         </box>
     );

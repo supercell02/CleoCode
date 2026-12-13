@@ -35,6 +35,8 @@ export type ModelListItem =
           label: string;
           group: string;
           badges: string[];
+          /** The company behind the model (openai, anthropic). */
+          provider: string;
       }
     | {
           kind: "byok";
@@ -87,6 +89,7 @@ export function buildModelList(mode: ModeType, catalog: CatalogIndex | undefined
         id: model.id,
         label: model.id,
         group: "CleoCode credits",
+        provider: model.provider,
         badges: [
             "tools",
             formatPrice(model.pricing.inputUsdPerMillionTokens, model.pricing.outputUsdPerMillionTokens),
@@ -124,26 +127,26 @@ export function buildModelList(mode: ModeType, catalog: CatalogIndex | undefined
 
 // ---- two-level /models: providers → models ---------------------------------
 
-/** Key of the CleoCode (credits) group in the provider list. */
-export const CLEOCODE_PROVIDER_KEY = "cleocode";
-
 export type ProviderListItem =
     | {
           kind: "provider";
-          /** CLEOCODE_PROVIDER_KEY or a provider id. */
+          /** Provider (company) id: openai, anthropic, nvidia… */
           id: string;
           label: string;
           /** Models shown for this provider in the current mode (custom entry not counted). */
           count: number;
+          /** CleoCode-billed models among them. */
+          creditsCount: number;
+          /** True when the user has their own key for this provider. */
+          hasKey: boolean;
           detail: string;
       }
     | { kind: "add-key"; id: string; label: string };
 
-/** Which provider-list entry a model belongs to. */
+/** Which provider (company) a model belongs to. */
 export function providerKeyOf(item: ModelListItem): string | null {
     switch (item.kind) {
         case "platform":
-            return CLEOCODE_PROVIDER_KEY;
         case "byok":
             return item.provider;
         case "custom":
@@ -153,19 +156,20 @@ export function providerKeyOf(item: ModelListItem): string | null {
     }
 }
 
-/** Provider key for a saved model id (`gpt-5.4` → cleocode, `nvidia:x` → nvidia). */
-export function providerKeyOfModelId(id: string): string {
-    return parseQualifiedModelId(id)?.provider ?? CLEOCODE_PROVIDER_KEY;
+/** Provider for a saved model id (`gpt-5.4` → openai, `nvidia:x` → nvidia). */
+export function providerKeyOfModelId(id: string): string | undefined {
+    return parseQualifiedModelId(id)?.provider ?? SUPPORTED_CHAT_MODELS.find((model) => model.id === id)?.provider;
 }
 
 /**
- * First level of `/models`: CleoCode, then each provider the user has a key
- * for (same order as the flat list), then "Add a provider key…". Built from
- * `buildModelList`, so mode filtering and counts always agree.
+ * First level of `/models`: one entry per company (OpenAI, Anthropic,
+ * NVIDIA…). CleoCode-billed models sit under their maker; with your own key
+ * for the same company, both kinds share the entry. Then "Add a provider
+ * key…". Built from `buildModelList`, so mode filtering and counts agree.
  */
 export function buildProviderList(models: readonly ModelListItem[], catalog: CatalogIndex | undefined): ProviderListItem[] {
     const order: string[] = [];
-    const counts = new Map<string, number>();
+    const stats = new Map<string, { count: number; credits: number; hasKey: boolean }>();
     let addKey: ModelListItem | undefined;
     for (const item of models) {
         if (item.kind === "add-key") {
@@ -173,22 +177,43 @@ export function buildProviderList(models: readonly ModelListItem[], catalog: Cat
             continue;
         }
         const key = providerKeyOf(item)!;
-        if (!counts.has(key)) {
+        if (!stats.has(key)) {
             order.push(key);
-            counts.set(key, 0);
+            stats.set(key, { count: 0, credits: 0, hasKey: false });
         }
-        if (item.kind !== "custom") counts.set(key, counts.get(key)! + 1);
+        const entry = stats.get(key)!;
+        if (item.kind === "platform") {
+            entry.count++;
+            entry.credits++;
+        } else {
+            entry.hasKey = true;
+            if (item.kind === "byok") entry.count++;
+        }
     }
 
     const plural = (n: number) => `${n} model${n === 1 ? "" : "s"}`;
     const result: ProviderListItem[] = order.map((key) => {
-        const count = counts.get(key)!;
-        return key === CLEOCODE_PROVIDER_KEY
-            ? { kind: "provider", id: key, label: "CleoCode", count, detail: `${plural(count)} · CleoCode credits` }
-            : { kind: "provider", id: key, label: providerLabel(key, catalog), count, detail: `${plural(count)} · your key` };
+        const { count, credits, hasKey } = stats.get(key)!;
+        const billing = credits > 0 && hasKey ? "CleoCode credits + your key" : hasKey ? "your key" : "CleoCode credits";
+        return {
+            kind: "provider",
+            id: key,
+            label: providerLabel(key, catalog),
+            count,
+            creditsCount: credits,
+            hasKey,
+            detail: `${plural(count)} · ${billing}`,
+        };
     });
     if (addKey) result.push({ kind: "add-key", id: addKey.id, label: addKey.label });
     return result;
+}
+
+/** Billing tag for a row when its provider mixes CleoCode credits and your key. */
+export function billingTag(item: ModelListItem): string | null {
+    if (item.kind === "platform") return "credits";
+    if (item.kind === "byok") return "your key";
+    return null;
 }
 
 /** Second level: the models (and "Custom model id…") of one provider. */

@@ -18,6 +18,7 @@ import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } fro
 import { lacksTools,
     ByokError,
     buildModelList,
+    billingTag,
     buildProviderList,
     modelsForProvider,
     providerKeyOfModelId,
@@ -159,19 +160,32 @@ describe("custom model ids (D4)", () => {
 });
 
 describe("/models providers → models", () => {
-    test("providers: CleoCode first, then keyed providers with counts, then add-key", async () => {
+    test("companies, not 'CleoCode': credit models sit under their maker, then keyed providers", async () => {
         await setKey("nvidia", KEY);
         const models = buildModelList("PLAN", catalog);
         const providers = buildProviderList(models, catalog);
-        expect(providers.map((entry) => entry.id)).toEqual(["cleocode", "nvidia", "add-key"]);
-        expect(providers[0]).toMatchObject({ label: "CleoCode", detail: expect.stringContaining("CleoCode credits") });
-        const nvidia = providers[1]!;
-        expect(nvidia.kind === "provider" && nvidia.label).toBe("NVIDIA");
-        // Counts the models shown, not the "Custom model id…" entry.
+        expect(providers.map((entry) => entry.id)).toEqual(["anthropic", "openai", "nvidia", "add-key"]);
+        expect(providers.map((entry) => entry.label).slice(0, 3)).toEqual(["Anthropic", "OpenAI", "NVIDIA"]);
+        expect(providers[1]).toMatchObject({ detail: expect.stringMatching(/models · CleoCode credits$/), hasKey: false });
+        expect(providers[2]).toMatchObject({ detail: expect.stringMatching(/models · your key$/), creditsCount: 0 });
+
         const nvidiaModels = modelsForProvider(models, "nvidia");
+        const nvidia = providers[2]!;
         expect(nvidia.kind === "provider" && nvidia.count).toBe(nvidiaModels.filter((m) => m.kind === "byok").length);
         expect(nvidiaModels.at(-1)?.kind).toBe("custom");
-        expect(modelsForProvider(models, "cleocode").every((m) => m.kind === "platform")).toBe(true);
+        expect(modelsForProvider(models, "openai").every((m) => m.kind === "platform")).toBe(true);
+    });
+
+    test("your own OpenAI key joins the OpenAI entry; rows say which bills them", async () => {
+        await setKey("openai", "sk-test-key-1234567890abcdef");
+        const models = buildModelList("PLAN", catalog);
+        const openai = buildProviderList(models, catalog).find((entry) => entry.id === "openai")!;
+        expect(openai).toMatchObject({ hasKey: true, detail: expect.stringContaining("CleoCode credits + your key") });
+        const rows = modelsForProvider(models, "openai");
+        expect(rows.some((m) => m.kind === "platform")).toBe(true);
+        expect(rows.some((m) => m.kind === "byok")).toBe(true);
+        expect(billingTag(rows.find((m) => m.kind === "platform")!)).toBe("credits");
+        expect(billingTag(rows.find((m) => m.kind === "byok")!)).toBe("your key");
     });
 
     test("BUILD counts only tool-capable models", async () => {
@@ -183,8 +197,9 @@ describe("/models providers → models", () => {
         expect(count("BUILD")).toBeLessThan(count("PLAN"));
     });
 
-    test("current model → its provider", () => {
-        expect(providerKeyOfModelId("gpt-5.4")).toBe("cleocode");
+    test("current model → its company", () => {
+        expect(providerKeyOfModelId("gpt-5.4")).toBe("openai");
+        expect(providerKeyOfModelId("claude-sonnet-4-6")).toBe("anthropic");
         expect(providerKeyOfModelId("nvidia:moonshotai/kimi-k3.1-pro")).toBe("nvidia");
     });
 });

@@ -63,9 +63,11 @@ test("/models: shows BYOK models for a saved key, search and select", async () =
         return frames.at(-1)!;
     };
 
-    // Level 1: providers, current one (CleoCode) marked; no models yet.
+    // Level 1: companies, the current model's (OpenAI) marked; no models yet.
     let screen = await frame();
-    expect(screen).toContain("• CleoCode ›");
+    expect(screen).toContain("Anthropic ›");
+    expect(screen).toContain("• OpenAI ›");
+    expect(screen).not.toContain("CleoCode ›");
     expect(screen).toMatch(/NVIDIA ›\s+\d+ models · your key/);
     expect(screen).toContain("Add another provider key");
     expect(screen).not.toContain("Kimi K3.1 Pro");
@@ -91,7 +93,7 @@ test("/models: shows BYOK models for a saved key, search and select", async () =
     await frame();
     mockInput.pressEnter();
     screen = await frame();
-    expect(screen).toContain("• CleoCode ›");
+    expect(screen).toContain("• OpenAI ›");
     expect(screen).not.toContain("‹ All providers");
 
     // Searching on the provider level also finds models, with their provider.
