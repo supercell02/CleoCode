@@ -53,6 +53,16 @@ export const ALLOWED_PACKAGES: Readonly<Record<CatalogProtocol, readonly string[
     "cohere-chat": ["@ai-sdk/cohere"],
 };
 
+/**
+ * Providers limited to some packages. Vertex keys are "express mode" API
+ * keys, which only Gemini through `@ai-sdk/google-vertex` accepts; the
+ * OpenAI-style `endpoints/openapi`, Meta and Mistral routes need Google Cloud
+ * OAuth and would fail at request time.
+ */
+export const PROVIDER_PACKAGES: Readonly<Record<string, readonly string[]>> = {
+    "google-vertex": ["@ai-sdk/google-vertex"],
+};
+
 /** Third-party packages that speak plain OpenAI chat-completions. */
 export const PACKAGE_ALIASES: Readonly<Record<string, string>> = {
     "@openrouter/ai-sdk-provider": "@ai-sdk/openai-compatible",
@@ -153,6 +163,11 @@ const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]{0,99}$/;
 const FIELD_NAME_PATTERN = /^[a-z_]{1,64}$/;
 const TEMPLATE_PATTERN = /\$\{([A-Za-z0-9_]+)\}/g;
 
+/** Sample values for template variables that stand for a full host name. */
+const TEMPLATE_SAMPLES: Readonly<Record<string, string>> = {
+    GOOGLE_VERTEX_ENDPOINT: "aiplatform.googleapis.com",
+};
+
 type Json = Record<string, unknown>;
 
 function isRecord(value: unknown): value is Json {
@@ -190,8 +205,10 @@ export function checkBaseUrl(
         return { ok: false, reason: "malformed-template" };
     }
 
-    // Substitute a harmless label so the rest of the URL can be validated.
-    const sample = url.replace(TEMPLATE_PATTERN, "placeholder");
+    // Substitute a harmless sample so the rest of the URL can be validated.
+    // A variable that is a whole host gets a realistic host (else the URL
+    // would look like a bare local name and be rejected).
+    const sample = url.replace(TEMPLATE_PATTERN, (_match, name: string) => TEMPLATE_SAMPLES[name] ?? "placeholder");
     let parsed: URL;
     try {
         parsed = new URL(sample);
@@ -238,6 +255,11 @@ function pickApi(
         const sdk = isRecord(entry.sdk) ? entry.sdk.aisdk : undefined;
         const pkg = resolveAllowedPackage(protocol, sdk);
         if (!pkg) continue;
+        const onlyPackages = PROVIDER_PACKAGES[providerId];
+        if (onlyPackages && !onlyPackages.includes(pkg)) {
+            lastReason = "package-not-allowed-for-provider";
+            continue;
+        }
         const baseURL = shortString(entry.base_url, 500);
         if (!baseURL) {
             lastReason = "no-base-url";

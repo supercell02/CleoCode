@@ -171,6 +171,13 @@ describe("checkBaseUrl", () => {
     test("templates only for allowlisted providers and variables", () => {
         expect(checkBaseUrl("https://${AZURE_RESOURCE_NAME}.openai.azure.com/openai/v1", "azure").ok).toBe(true);
         expect(checkBaseUrl("https://bedrock-runtime.${AWS_REGION}.amazonaws.com", "amazon-bedrock").ok).toBe(true);
+        // A variable that is the whole host (Vertex) is checked with a real-looking host.
+        expect(
+            checkBaseUrl(
+                "https://${GOOGLE_VERTEX_ENDPOINT}/v1beta1/projects/${GOOGLE_VERTEX_PROJECT}/locations/${GOOGLE_VERTEX_LOCATION}/publishers/google",
+                "google-vertex",
+            ).ok,
+        ).toBe(true);
         expect(checkBaseUrl("https://${AWS_REGION}.example.com", "azure")).toEqual({
             ok: false,
             reason: "template-variable-not-allowed",

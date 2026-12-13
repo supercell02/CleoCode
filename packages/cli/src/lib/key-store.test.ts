@@ -218,3 +218,41 @@ describe("child process env", () => {
         expect(blockedEnvNames().has("ANTHROPIC_API_KEY")).toBe(true);
     });
 });
+
+describe("templated key checks (BYOK 7.3)", () => {
+    const azure = findProvider("azure")!;
+
+    function recorder(status: number) {
+        const calls: { url: string; headers: Headers }[] = [];
+        const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
+            calls.push({ url: String(input), headers: new Headers(init?.headers) });
+            return new Response("{}", { status });
+        }) as typeof fetch;
+        return { calls, fetchImpl };
+    }
+
+    test("Azure: resource name filled into the URL, api-key header", async () => {
+        const { calls, fetchImpl } = recorder(200);
+        const result = await checkProviderKey(azure, "azure-key-1234567890", fetchImpl, { resourceName: "my-res" });
+        expect(result.status).toBe("valid");
+        expect(calls[0]!.url).toBe("https://my-res.openai.azure.com/openai/v1/models");
+        expect(calls[0]!.headers.get("api-key")).toBe("azure-key-1234567890");
+        expect(calls[0]!.headers.get("authorization")).toBeNull();
+    });
+
+    test("missing or unsafe template values: no request at all", async () => {
+        const { calls, fetchImpl } = recorder(200);
+        expect((await checkProviderKey(azure, "k-1234567890", fetchImpl, {})).status).toBe("unchecked");
+        expect(
+            (await checkProviderKey(azure, "k-1234567890", fetchImpl, { resourceName: "evil.com/x?" })).status,
+        ).toBe("unchecked");
+        expect(calls).toHaveLength(0);
+    });
+
+    test("404 from a derived /models guess: unchecked, confirmed on first message", () => {
+        expect(keyStatusFromHttp(404, "Acme")).toMatchObject({
+            status: "unchecked",
+            message: expect.stringContaining("first message"),
+        });
+    });
+});

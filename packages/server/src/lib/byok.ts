@@ -93,6 +93,8 @@ const PACKAGE_HOME_PROVIDER: Readonly<Record<string, string>> = {
     "@ai-sdk/openai": "openai",
     "@ai-sdk/anthropic": "anthropic",
     "@ai-sdk/google": "google",
+    // Express mode: the SDK's own global endpoint, no project/location.
+    "@ai-sdk/google-vertex": "google-vertex",
     "@ai-sdk/mistral": "mistral",
     "@ai-sdk/xai": "xai",
     "@ai-sdk/groq": "groq",

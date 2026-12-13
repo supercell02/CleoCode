@@ -10,6 +10,8 @@
     "build": "bun build src/index.ts --outdir dist --target bun",
     "catalog:update": "bun run scripts/update-models-snapshot.ts",
     "probe:nvidia": "bun run scripts/probe-nvidia.ts",
+    "probe:providers": "bun run scripts/probe-providers.ts",
+    "byok:coverage": "bun run scripts/byok-coverage.ts",
     "postinstall": "bun run --cwd ../database db:generate"
   },
   "dependencies": {

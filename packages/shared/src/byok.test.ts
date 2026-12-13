@@ -66,11 +66,8 @@ describe("provider catalog", () => {
             "apiKey",
             "region",
         ]);
-        expect(findProvider("google-vertex")?.credentialFields.map((f) => f.name)).toEqual([
-            "apiKey",
-            "project",
-            "location",
-        ]);
+        // Vertex express mode: the key alone (global endpoint, no project).
+        expect(findProvider("google-vertex")?.credentialFields.map((f) => f.name)).toEqual(["apiKey"]);
     });
 
     test("isProviderId", () => {

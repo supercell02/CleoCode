@@ -72,10 +72,11 @@ export type CredentialField = {
     pattern: RegExp;
 };
 
-export type KeyCheckAuth = "bearer" | "x-api-key" | "x-goog-api-key";
+export type KeyCheckAuth = "bearer" | "x-api-key" | "x-goog-api-key" | "api-key";
 
 export type KeyCheck = {
     method: "GET";
+    /** May contain `${VAR}` for a credential field's `templateVar` (filled from validated values). */
     url: string;
     auth: KeyCheckAuth;
     headers?: Readonly<Record<string, string>>;
@@ -405,7 +406,13 @@ export const PROVIDERS = [
             },
         ],
         keyPageUrl: "https://portal.azure.com/",
-        // Needs the resource name; validated on first request.
+        // Azure OpenAI v1 API: list models with the `api-key` header.
+        keyCheck: {
+            method: "GET",
+            url: "https://${AZURE_RESOURCE_NAME}.openai.azure.com/openai/v1/models",
+            auth: "api-key",
+            verified: false,
+        },
         envVars: ["AZURE_API_KEY", "AZURE_OPENAI_API_KEY"],
     },
     {
@@ -434,23 +441,10 @@ export const PROVIDERS = [
         tier: 2,
         kind: "native",
         sdkPackage: "@ai-sdk/google-vertex",
-        credentialFields: [
-            API_KEY_FIELD,
-            {
-                name: "project",
-                label: "Google Cloud project",
-                templateVar: "GOOGLE_VERTEX_PROJECT",
-                secret: false,
-                pattern: GCP_PROJECT_PATTERN,
-            },
-            {
-                name: "location",
-                label: "Location",
-                templateVar: "GOOGLE_VERTEX_LOCATION",
-                secret: false,
-                pattern: GCP_LOCATION_PATTERN,
-            },
-        ],
+        // Express mode: the key alone. The SDK calls the global endpoint
+        // (aiplatform.googleapis.com/v1/publishers/google), so no project or
+        // location is needed; only Gemini models accept express keys.
+        credentialFields: apiKeyOnly,
         keyPrefixHint: "AQ.",
         keyPageUrl: "https://console.cloud.google.com/vertex-ai/studio/settings/api-keys",
         envVars: ["GOOGLE_VERTEX_API_KEY"],

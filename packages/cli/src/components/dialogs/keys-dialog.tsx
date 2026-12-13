@@ -120,7 +120,7 @@ function ProviderPanel({
             return;
         }
         setView({ kind: "busy", provider, text: `Checking the key with ${provider.label}…` });
-        const result = await checkProviderKey(provider, key);
+        const result = await checkProviderKey(provider, key, fetch, getKeyEntry(provider.id)?.extras);
         if (result.status !== "unreachable") setKeyStatus(provider.id, result.status);
         setView({
             kind: "provider",
@@ -236,7 +236,7 @@ function FieldEntry({
             }
 
             setView({ kind: "busy", provider, text: `Checking the key with ${provider.label}…` });
-            const result = await checkProviderKey(provider, apiKey);
+            const result = await checkProviderKey(provider, apiKey, fetch, extras);
             if (result.status === "invalid") {
                 setView({ kind: "enter", provider, fieldIndex: 0, values: {}, error: result.message });
                 return;

@@ -137,6 +137,24 @@ describe("resolveByokChatModel: provider dispatch", () => {
         expect(request.headers.get("authorization")).toBe(`Bearer ${KEY}`);
     });
 
+    test("Vertex express mode: Gemini on the global endpoint with the key, never ADC or a project", async () => {
+        process.env.GOOGLE_APPLICATION_CREDENTIALS = "/nonexistent/adc.json";
+        process.env.GOOGLE_VERTEX_PROJECT = "server-project";
+        const { request } = await captureRequest(catalogModel("google-vertex", "@ai-sdk/google-vertex"), {
+            provider: "google-vertex",
+            apiKey: KEY,
+        });
+        expect(request.url).toStartWith("https://aiplatform.googleapis.com/v1/publishers/google/models/");
+        expect(request.url).not.toContain("server-project");
+        expect(request.headers.get("x-goog-api-key")).toBe(KEY);
+    });
+
+    test("Vertex: only express-mode Gemini is in the catalog (OAuth-only routes dropped)", () => {
+        const vertex = getCatalogIndex().provider("google-vertex")!;
+        expect(vertex.models.length).toBeGreaterThan(0);
+        expect(new Set(vertex.models.map((model) => model.api.package))).toEqual(new Set(["@ai-sdk/google-vertex"]));
+    });
+
     test("Vercel gateway: the package's own URL, not the catalog's /v1", async () => {
         const id = catalogModel("vercel", "@ai-sdk/gateway");
         const { request } = await captureRequest(id, { provider: "vercel", apiKey: KEY });
