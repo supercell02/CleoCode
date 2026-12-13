@@ -1,4 +1,5 @@
 import { mkdir, readFile, readdir, stat, writeFile } from "fs/promises";
+import { scrubbedEnv } from "./child-env";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
 import { toolInputSchemas, Mode, type ModeType } from "@CleoCode/shared";
 
@@ -114,6 +115,7 @@ export async function executeLocalTool(
       const proc = Bun.spawn(["grep", ...args], {
         stdout: "pipe",
         stderr: "pipe",
+        env: scrubbedEnv(),
       });
       const [stdout, stderr] = await Promise.all([
         new Response(proc.stdout).text(),
@@ -180,7 +182,7 @@ export async function executeLocalTool(
             cwd: resolveInsideCwd(".").resolved,
             stdout: "pipe",
             stderr: "pipe",
-            env:{...process.env, TERM: "dumb"},
+            env: scrubbedEnv(process.env, { TERM: "dumb" }),
 
         });
 

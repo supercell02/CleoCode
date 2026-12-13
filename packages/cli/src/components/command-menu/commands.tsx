@@ -1,5 +1,6 @@
 import { 
     AgentsDialogContent,
+    KeysDialogContent,
     ModelsDialogContent,
     SessionDialogContent, 
     ThemeDialogContent,
@@ -30,6 +31,17 @@ export const COMMANDS: Command[]=[
             ctx.dialog.open({
                 title: "Select Model",
                 children: <ModelsDialogContent models={SUPPORTED_CHAT_MODELS.map((model) => model.id)} onSelectModel={ctx.setModel} />
+            })
+        }
+    },
+    {
+        name:"keys",
+        description:"Use your own provider API keys (OpenAI, Anthropic, NVIDIA, ...)",
+        value:"/keys",
+        action: (ctx) => {
+            ctx.dialog.open({
+                title: "Provider keys",
+                children: <KeysDialogContent />
             })
         }
     },
