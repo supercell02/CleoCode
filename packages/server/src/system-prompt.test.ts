@@ -16,4 +16,12 @@ describe("buildSystemPrompt", () => {
             expect(prompt).toContain("Never write tool calls");
         }
     });
+
+    test("PLAN asks for exact code excerpts in fenced blocks, never edits", () => {
+        const plan = buildSystemPrompt({ mode: "PLAN" });
+        expect(plan).toContain("fenced code block");
+        expect(plan).toContain("```ts");
+        expect(plan).toContain("you do not edit files");
+        expect(buildSystemPrompt({ mode: "BUILD" })).not.toContain("fenced code block");
+    });
 });

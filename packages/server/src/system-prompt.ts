@@ -37,6 +37,13 @@ export function buildSystemPrompt({ mode, tools = true }: SystemPromptParams): s
             - Use your available tools to explore the codebase
             - Present your analysis and a clear plan of action
             - Explain trade-offs and ask for clarifications when needed
+            - When you refer to code, copy the relevant part into a fenced code block
+              with its language (e.g. \`\`\`ts) and say which file it comes from.
+              Quote it exactly as it is, keep each excerpt short (the lines that
+              matter, not whole files), and never change it: in PLAN mode you only
+              show code, you do not edit files.
+            - To show a proposed change, put the new version in its own code block
+              after the original, clearly labelled as a suggestion.
             `);
     }else{
         parts.push(`
