@@ -32,7 +32,8 @@ Your choice of model is remembered in `~/.cleocode/config.json`.
 | Google (Gemini API) | `google` | API key | aistudio.google.com/apikey |
 | NVIDIA | `nvidia` | API key (`nvapi-…`) | build.nvidia.com → API Keys (includes free trial credits) |
 | xAI, Mistral, Groq, DeepSeek, Together AI, Fireworks, DeepInfra, Cerebras, Moonshot, Alibaba, Cohere, Hugging Face, Z.ai, Meta | see `/keys` | API key | the provider's console; `/keys` shows the link |
-| OpenRouter, Vercel AI Gateway | `openrouter`, `vercel` | API key | openrouter.ai/keys, vercel.com/dashboard/ai-gateway |
+| OpenRouter | `openrouter` | API key (`sk-or-…`) | openrouter.ai/settings/keys. One key for ~340 models from every major lab. Featured picks (Claude, GPT, Gemini, Grok, DeepSeek, Kimi, GLM, Qwen) come first in `/models`; the key check uses `/api/v1/key`. Requests carry the `X-Title: CleoCode` app tag |
+| Vercel AI Gateway | `vercel` | API key | vercel.com/dashboard/ai-gateway |
 | Azure OpenAI / Azure AI Foundry | `azure` | API key + resource name | Azure portal → your resource → Keys and Endpoint. The resource name is the `<name>` in `https://<name>.openai.azure.com` |
 | Amazon Bedrock | `amazon-bedrock` | Bedrock API key + AWS region (e.g. `us-east-1`) | AWS console → Bedrock → API keys. Model access must be enabled in that region |
 | Google Vertex AI | `google-vertex` | Vertex express-mode API key | console.cloud.google.com/vertex-ai/studio/settings/api-keys. Gemini models only |

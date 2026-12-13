@@ -29,6 +29,7 @@ export const PROVIDER_IDS = [
     "mistral",
     "groq",
     "deepseek",
+    "openrouter",
     // Tier 2
     "togetherai",
     "fireworks-ai",
@@ -240,6 +241,22 @@ export const PROVIDERS = [
         keyPageUrl: "https://console.mistral.ai/api-keys",
         keyCheck: bearerCheck("https://api.mistral.ai/v1/models", false),
         envVars: ["MISTRAL_API_KEY"],
+    },
+    {
+        id: "openrouter",
+        label: "OpenRouter",
+        tier: 1,
+        kind: "openai-compatible",
+        sdkPackage: "@ai-sdk/openai-compatible",
+        baseURL: "https://openrouter.ai/api/v1",
+        credentialFields: apiKeyOnly,
+        keyPrefixHint: "sk-or-",
+        keyPageUrl: "https://openrouter.ai/settings/keys",
+        // Not GET /models: that list is public. GET /key returns the key's own
+        // info and 401 for a bad or missing key (checked 2026-12-13).
+        keyCheck: bearerCheck("https://openrouter.ai/api/v1/key", true),
+        modelsUrl: "https://openrouter.ai/api/v1/models",
+        envVars: ["OPENROUTER_API_KEY"],
     },
     {
         id: "groq",

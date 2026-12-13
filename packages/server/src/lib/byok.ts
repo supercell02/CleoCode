@@ -265,6 +265,8 @@ function buildModel(
                 apiKey,
                 baseURL: fillBaseUrl(api.baseURL, providerId, credential),
                 includeUsage: info.streamUsage ?? true,
+                // OpenRouter app attribution (optional; no user data).
+                ...(providerId === "openrouter" ? { headers: { "X-Title": "CleoCode" } } : {}),
                 fetch: providerId === "nvidia" ? nvcfFetch(apiKey, fetch) : fetch,
                 ...(info.preserveReasoning === false ? { transformRequestBody: stripReasoningFromHistory } : {}),
             });

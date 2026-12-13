@@ -287,6 +287,86 @@ const CURATED: ByokModelDefinition[] = [
         note: "Chat only (no tool calling)",
     },
 
+    // ---- OpenRouter (openrouter.ai/models). Featured picks only: prices,
+    // context and the other ~330 models come from the catalog. ----
+    {
+        provider: "openrouter",
+        modelId: "anthropic/claude-sonnet-5.5",
+        label: "Anthropic: Claude Sonnet 5.5",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "anthropic/claude-opus-5.5",
+        label: "Anthropic: Claude Opus 5.5",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "openai/gpt-5.4",
+        label: "OpenAI: GPT-5.4",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "openai/gpt-6-luna",
+        label: "OpenAI: GPT-6 Luna",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "google/gemini-4-carbon",
+        label: "Google: Gemini 4 Carbon",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "x-ai/grok-4.7",
+        label: "xAI: Grok 4.7",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "deepseek/deepseek-v4.1-flash",
+        label: "DeepSeek: DeepSeek V4.1 Flash",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "moonshotai/kimi-k3",
+        label: "MoonshotAI: Kimi K3",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "z-ai/glm-5",
+        label: "Z.ai: GLM-5",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "qwen/qwen3-coder",
+        label: "Qwen: Qwen3 Coder 480B A35B",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+    {
+        provider: "openrouter",
+        modelId: "openai/gpt-oss-120b",
+        label: "OpenAI: GPT OSS 120B",
+        supportsTools: true,
+        verifiedAt: VERIFIED,
+    },
+
     // ---- xAI (docs.grok.com/developers/models) ----
     {
         provider: "xai",

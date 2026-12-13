@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { generateText, streamText } from "ai";
 
-import type { CatalogIndex, ProviderCredential } from "@CleoCode/shared";
+import { BYOK_MODELS, resolveByokModel, type CatalogIndex, type ProviderCredential } from "@CleoCode/shared";
 
 import { ByokRequestError, fillBaseUrl, nvcfFetch, providerOptionsName, resolveByokChatModel } from "./byok";
 import { getCatalogIndex } from "./catalog";
@@ -153,6 +153,29 @@ describe("resolveByokChatModel: provider dispatch", () => {
         const vertex = getCatalogIndex().provider("google-vertex")!;
         expect(vertex.models.length).toBeGreaterThan(0);
         expect(new Set(vertex.models.map((model) => model.api.package))).toEqual(new Set(["@ai-sdk/google-vertex"]));
+    });
+
+    test("OpenRouter: catalog URL, bearer key, CleoCode app title, usage requested", async () => {
+        process.env.OPENROUTER_API_KEY = "sk-or-server-key-should-not-be-used";
+        const { request } = await captureRequest("openrouter:anthropic/claude-sonnet-5.5", {
+            provider: "openrouter",
+            apiKey: KEY,
+        });
+        expect(request.url).toBe("https://openrouter.ai/api/v1/chat/completions");
+        expect(request.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+        expect(request.headers.get("x-title")).toBe("CleoCode");
+        expect(request.body).toMatchObject({ model: "anthropic/claude-sonnet-5.5" });
+    });
+
+    test("OpenRouter featured models: all in the catalog, tool-capable and priced", () => {
+        const featured = BYOK_MODELS.filter((model) => model.provider === "openrouter");
+        expect(featured.length).toBeGreaterThanOrEqual(10);
+        for (const model of featured) {
+            const resolved = resolveByokModel(model.id, getCatalogIndex());
+            expect(resolved?.source).toBe("catalog"); // a real catalog entry, not overlay-only
+            expect(resolved?.supportsTools).toBe(true);
+            expect(resolved?.pricing?.inputUsdPerMillionTokens).toBeGreaterThan(0);
+        }
     });
 
     test("Vercel gateway: the package's own URL, not the catalog's /v1", async () => {
