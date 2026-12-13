@@ -9,10 +9,12 @@ import {
 } from "ai";
 
 import {
+  PROVIDER_CREDENTIAL_HEADER,
+  encodeProviderCredential,
   estimateCostUsd,
   findChatModelPricing,
+  parseQualifiedModelId,
   type ModeType,
-  type SupportedChatModelId,
   type ToolContracts,
 } from "@CleoCode/shared";
 import { apiClient, getConfiguredApiOrigin } from "../lib/api-client";
@@ -20,6 +22,9 @@ import { getAuthForOrigin } from "../lib/auth";
 import { useCatalogIndex } from "../lib/catalog";
 import { executeLocalTool } from "../lib/local-tools";
 import { getErrorMessage } from "../lib/http-errors";
+import { getCatalogIndex } from "../lib/catalog";
+import { getCredential } from "../lib/key-store";
+import { ByokError, providerLabel } from "../lib/model-selection";
 
 /** Raised when `POST /chat` returns 402 (no credits left). */
 export class InsufficientCreditsError extends Error {
@@ -38,7 +43,17 @@ const chatFetch: typeof fetch = Object.assign(
     const response = await fetch(...args);
     if (response.ok) return response;
 
+    // BYOK problems found before streaming: 422 with a `byok_*` code
+    // (never 401/402, so they can't log the user out or ask for credits).
+    const code = await response
+      .clone()
+      .json()
+      .then((data: { code?: unknown }) => (typeof data.code === "string" ? data.code : undefined))
+      .catch(() => undefined);
     const message = await getErrorMessage(response);
+    if (code?.startsWith("byok_")) {
+      throw new ByokError(code, message);
+    }
     if (response.status === 402) {
       throw new InsufficientCreditsError(
         /\/upgrade/.test(message) ? message : `${message} ${UPGRADE_HINT}`,
@@ -51,7 +66,9 @@ const chatFetch: typeof fetch = Object.assign(
 
 export type ChatMessageMetadata = {
   mode?: ModeType;
-  model?: SupportedChatModelId | string;
+  model?: string;
+  /** "credits": CleoCode platform model. "byok": billed by the user's provider. */
+  billing?: "credits" | "byok";
   durationMs?: number;
   usage?: LanguageModelUsage;
 };
@@ -79,6 +96,55 @@ const EMPTY_SESSION_USAGE: SessionUsage = {
   costUsd: 0,
 };
 
+/**
+ * Body + headers for `POST /chat`. BYOK models carry the user's key in
+ * `x-cleocode-provider-credential` (decision D1: per request, never stored
+ * by the server). Exported for tests.
+ */
+export async function prepareChatRequest(
+  sessionId: string,
+  messages: Message[],
+  headers: HeadersInit | undefined,
+) {
+    const message = messages[messages.length - 1];
+    if (!message) throw new Error("No messages to send");
+
+    const metadata = messages.findLast(
+      (m) => m.metadata?.mode && m.metadata?.model,
+    )?.metadata;
+    const previousMessage = messages[messages.length - 2];
+    const requestMessages =
+      message.role === "assistant" && previousMessage?.role === "user"
+        ? [previousMessage, message]
+        : [message];
+
+    const model = message.metadata?.model ?? metadata?.model;
+
+    // BYOK: send the user's key for this request only (decision D1).
+    const requestHeaders = new Headers(headers);
+    const byok = model ? parseQualifiedModelId(model) : null;
+    if (byok) {
+      const credential = await getCredential(byok.provider);
+      if (!credential) {
+        throw new ByokError(
+          "byok_credential_missing",
+          `No ${providerLabel(byok.provider, getCatalogIndex())} key is set up. Run /keys to add it.`,
+        );
+      }
+      requestHeaders.set(PROVIDER_CREDENTIAL_HEADER, encodeProviderCredential(credential));
+    }
+
+    return {
+      headers: requestHeaders,
+      body: {
+        id: sessionId,
+        messages: requestMessages,
+        mode: message.metadata?.mode ?? metadata?.mode,
+        model,
+      },
+    };
+}
+
 export function useChat(sessionId: string, initialMessages: Message[]) {
   const transport = useMemo(() => {
     return new DefaultChatTransport<Message>({
@@ -88,27 +154,8 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
         const auth = getAuthForOrigin(getConfiguredApiOrigin());
         return auth ? { Authorization: `Bearer ${auth.token}` } : new Headers();
       },
-      prepareSendMessagesRequest({ messages }) {
-        const message = messages[messages.length - 1];
-        if (!message) throw new Error("No messages to send");
-
-        const metadata = messages.findLast(
-          (m) => m.metadata?.mode && m.metadata?.model,
-        )?.metadata;
-        const previousMessage = messages[messages.length - 2];
-        const requestMessages =
-          message.role === "assistant" && previousMessage?.role === "user"
-            ? [previousMessage, message]
-            : [message];
-
-        return {
-          body: {
-            id: sessionId,
-            messages: requestMessages,
-            mode: message.metadata?.mode ?? metadata?.mode,
-            model: message.metadata?.model ?? metadata?.model,
-          },
-        };
+      prepareSendMessagesRequest({ messages, headers }) {
+        return prepareChatRequest(sessionId, messages, headers);
       },
     });
   }, [sessionId]);
@@ -185,7 +232,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
     status: chat.status,
     error: chat.error,
     sessionUsage,
-    submit: (params: { userText: string; mode:ModeType; model: SupportedChatModelId }) => {
+    submit: (params: { userText: string; mode:ModeType; model: string }) => {
         return chat.sendMessage({
             text: params.userText,
             metadata: {

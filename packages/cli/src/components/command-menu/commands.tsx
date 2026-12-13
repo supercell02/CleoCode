@@ -7,7 +7,6 @@ import {
     UsageDialogContent } 
     from "../dialogs";
 import type { Command } from "./types"
-import { SUPPORTED_CHAT_MODELS } from "@CleoCode/shared";
 import { openUpgradeCheckout } from "../../lib/upgrade";
 import { performLogin } from "../../lib/oauth";
 import { clearAuth } from "../../lib/auth";
@@ -30,7 +29,8 @@ export const COMMANDS: Command[]=[
         action: (ctx) => {
             ctx.dialog.open({
                 title: "Select Model",
-                children: <ModelsDialogContent models={SUPPORTED_CHAT_MODELS.map((model) => model.id)} onSelectModel={ctx.setModel} />
+                width: 100,
+                children: <ModelsDialogContent mode={ctx.mode} currentModel={ctx.model} onSelectModel={ctx.setModel} />
             })
         }
     },
@@ -41,6 +41,7 @@ export const COMMANDS: Command[]=[
         action: (ctx) => {
             ctx.dialog.open({
                 title: "Provider keys",
+                width: 80,
                 children: <KeysDialogContent />
             })
         }

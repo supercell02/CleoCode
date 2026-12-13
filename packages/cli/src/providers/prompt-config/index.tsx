@@ -1,18 +1,19 @@
 import { createContext, useContext, useState, useCallback, } from "react";
 import type { ReactNode } from "react";
 import { 
-    DEFAULT_CHAT_MODEL_ID, 
-    type SupportedChatModelId , 
     Mode,
     type ModeType
 } from "@CleoCode/shared";
+import { getCatalogIndex } from "../../lib/catalog";
+import { loadPreferredModel } from "../../lib/model-selection";
 
 type PromptConfigContextValue ={
     mode: ModeType;
     toggleMode: () => void;
     setMode: (mode: ModeType) => void;
-    model: SupportedChatModelId;
-    setModel: (model: SupportedChatModelId) => void;
+    /** Platform id (e.g. `gpt-5.4`) or BYOK id `provider:modelId`. */
+    model: string;
+    setModel: (model: string) => void;
 }
 
 const PromptConfigContext = createContext<PromptConfigContextValue | undefined>(undefined);
@@ -31,7 +32,8 @@ type PromptConfigProviderProps = {
 
 export function PromptConfigProvider({ children }: PromptConfigProviderProps) {
     const [mode, setMode] = useState<ModeType>(Mode.BUILD);
-    const [model, setModel] = useState<SupportedChatModelId>(DEFAULT_CHAT_MODEL_ID);
+    // Last choice from ~/.cleocode/config.json, or the default if its key is gone.
+    const [model, setModel] = useState<string>(() => loadPreferredModel(getCatalogIndex()));
 
     const toggleMode = useCallback(() => {
         setMode((m) => (m === Mode.BUILD ? Mode.PLAN : Mode.BUILD));

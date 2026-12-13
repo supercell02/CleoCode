@@ -300,7 +300,7 @@ export const TEXTAREA_KEY_BINDINGS: KeyBinding[] = [
 ];
 
 export function InputBar({ onSubmit, disabled, usage }: Props) {
-  const { mode, toggleMode, setMode, setModel } = usePromptConfig();
+  const { mode, toggleMode, setMode, model, setModel } = usePromptConfig();
   const textareaRef = useRef<TextareaRenderable>(null);
   const onSubmitRef = useRef<() => void>(() => {});
   const activeMentionRef = useRef<MentionMatch | null>(null);
@@ -427,6 +427,7 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
           mode,
           navigate,
           setMode,
+          model,
           setModel,
           sessionUsage: usage ?? null,
         });
@@ -434,7 +435,7 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
         textarea.insertText(command.value + " ");
       }
     },
-    [mode, setMode, setModel, renderer, toast, dialog, navigate, usage],
+    [mode, setMode, model, setModel, renderer, toast, dialog, navigate, usage],
   );
 
   const handleCommandExecute = useCallback(

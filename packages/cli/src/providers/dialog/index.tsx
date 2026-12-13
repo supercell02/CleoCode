@@ -77,7 +77,7 @@ function Dialog({ currentDialog, close }: DialogProps) {
 
     if (!currentDialog) return null;
 
-    const { title, children } = currentDialog; 
+    const { title, children, width = 60 } = currentDialog; 
 
     return(
         <box 
@@ -93,7 +93,7 @@ function Dialog({ currentDialog, close }: DialogProps) {
             onMouseDown = {() => close()}
         >
             <box
-                width={Math.min(60, dimensions.width - 4)}
+                width={Math.min(width, dimensions.width - 4)}
                 height="auto"
                 backgroundColor={colors.dialogSurface}
                 paddingX={4}
