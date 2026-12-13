@@ -57,6 +57,19 @@ Executed locally by the CLI when the LLM emits tool calls (`packages/cli/src/hoo
 
 Implementation: `packages/cli/src/lib/local-tools.ts:29`, contracts: `packages/shared/src/schemas.ts:13`.
 
+### Chat display
+
+- Tool calls render as one-line summaries (`→ Read path`, `✱ Grep "x" in dir`, `← Edit path`, `$ command`) only while the reply is in progress; finished replies keep just the answer (`packages/cli/src/lib/tool-display.ts`, `packages/cli/src/components/messages/bot-message.tsx`).
+- Thinking text is never shown; a spinner with `Thinking…` appears while the model thinks.
+- Answers render inline markdown (bold, italic, inline code, headings, lists, quotes, links) and fenced code blocks in a themed panel with the language label, highlighted for TS/JS/Markdown (`packages/cli/src/components/messages/answer-text.tsx`, `packages/cli/src/lib/inline-markdown.ts`, `packages/cli/src/lib/code-fences.ts`).
+- PLAN-mode prompt asks the model to quote relevant code exactly in fenced blocks and never edit (`packages/server/src/system-prompt.ts`).
+- Chat-only models (no tool calling) get a `chat only` badge in `/models`, a notice when picked, and a system prompt telling them not to fake tool calls.
+
+### `@file` mentions
+
+- Input-bar autocomplete for `@`: top level, project-wide name search, folder browsing; Tab/Enter completes (`packages/cli/src/lib/mention-candidates.ts`, `packages/cli/src/components/input-bar.tsx`).
+- On send, each `@path` attaches the file contents or folder listing to the message so every model sees it; the chat shows `↳ attached <path>`. Secrets-like files, binaries, missing paths and paths outside CWD are refused with a notice; 50k chars per file, 150k per message (`packages/cli/src/lib/file-mentions.ts`).
+
 ### Sessions and persistence
 
 - Postgres via Prisma: `Session { id, userId, title, messages Json }` (`packages/database/prisma/schema.prisma:16`).
@@ -89,7 +102,7 @@ Implementation: `packages/cli/src/lib/local-tools.ts:29`, contracts: `packages/s
 ### Token usage and cost estimation
 
 - Per-message footer: `Build › gpt-5.4 › 3.2s › 1.2k tok ($0.0034)` (`packages/cli/src/components/messages/bot-message.tsx`, `packages/cli/src/lib/usage-format.ts`).
-- Pinned status bar shows running session total `12.4k tok ($0.0420)`, refreshed after each completed assistant message (`packages/cli/src/hooks/use-chat.tsx`, `packages/cli/src/components/status-bar.tsx`).
+- Pinned status bar shows running session total `12.4k tok ($0.0420)` once the session has used tokens (hidden in a new session), refreshed after each completed assistant message (`packages/cli/src/hooks/use-chat.tsx`, `packages/cli/src/components/status-bar.tsx`).
 - `/usage` dialog: current session totals (in/out split), last 20 sessions with totals, `Open billing portal` (`packages/cli/src/components/dialogs/usage-dialog.tsx`).
 - Warnings: toast + red total when a session crosses $0.50; 402 out-of-credits shows an `/upgrade` hint (`packages/cli/src/lib/config.ts`, `packages/cli/src/screens/session.tsx`).
 - Server: `getSessionUsage()` aggregation (`packages/server/src/lib/credits.ts`), `usage` on `GET /sessions/:id`, `GET /sessions?withUsage=true&limit=N`.

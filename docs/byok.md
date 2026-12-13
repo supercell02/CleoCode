@@ -17,7 +17,7 @@ You still sign in to CleoCode (`/login`), because sessions and history live on t
    - With your own key for OpenAI or Anthropic, both kinds of model appear under that company, and each row is tagged `credits` or `your key`.
    - Typing on the provider list also finds models from every provider, shown as `NVIDIA › Kimi K3.1 Pro`.
    - Featured models come first. Type to search the rest.
-   - Each row shows badges: `tools`, `reasoning`, context size, and price per 1M tokens in/out.
+   - Each row shows badges: `tools` (or `chat only`), `reasoning`, context size, and price per 1M tokens in/out.
    - **Custom model id…** lets you enter any id the provider accepts, for example `openrouter:some/new-model`.
 3. **Chat as usual.** The status bar shows the model. `/usage` shows the cost split between CleoCode credits and your providers.
 
@@ -79,9 +79,10 @@ Commands that the agent runs (`bash`, `grep`) do not see these variables.
 
 Some models cannot call tools. These include custom ids, which are always sent without tools because CleoCode can't confirm their tool support.
 
-- Such models are hidden from the BUILD-mode list.
-- If you use one in BUILD anyway, the status bar shows **no tools (text only)**. The model can answer, but it cannot read, search or edit files.
-- Use PLAN mode, or a model with the `tools` badge.
+- They show a `chat only` badge in `/models`, and picking one shows a short notice. They are hidden from the BUILD-mode list.
+- They can answer, but cannot read, search or edit files in either mode. They are told so, and ask you to paste code or switch models instead of writing fake tool calls.
+- To show them a file anyway, mention it: `@src/app.ts` attaches its contents to your message (see [usage](usage.md#mentioning-files-with-)).
+- For work on your project, use a model with the `tools` badge, such as the free Nemotron 3.5 Super VL.
 
 ## Troubleshooting
 

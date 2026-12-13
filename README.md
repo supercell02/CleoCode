@@ -23,6 +23,12 @@ Empowering developers and teams with:
   Per-message and running session totals in tokens and USD, plus `/usage` history (see `docs/cost-estimation.md`).
 - **Bring your own key**  
   Use your own key for OpenAI, Anthropic, Google, NVIDIA and ~300 more providers (models.dev catalog). Add keys with `/keys`, pick models with `/models`; your provider bills you, no CleoCode credits used (see `docs/byok.md`).
+- **Free and built-in models**  
+  CleoCode-billed models from OpenAI, Anthropic, xAI (Grok) and Google (Gemini), plus free models that need no credits.
+- **`@file` mentions**  
+  Type `@` to pick a file or folder with autocomplete; its contents go with your message (see `docs/usage.md`).
+- **Readable answers**  
+  Code blocks with syntax highlighting, formatted text, compact tool-call lines and a `Thinking…` indicator while the model works.
 
 ---
 

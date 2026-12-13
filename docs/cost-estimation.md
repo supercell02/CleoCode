@@ -112,7 +112,7 @@ Polar is billed per message (each message rounds up to at least 1 credit), so `s
 | Surface | What | Source |
 |---|---|---|
 | Message footer | `Build › gpt-5.4 › 3.2s › 1.2k tok ($0.0034)` | `metadata.usage` + `getMessageUsage()` (`packages/cli/src/lib/usage-format.ts`) |
-| Status bar (pinned bottom) | Running session total `12.4k tok ($0.0420)`; refreshes once per completed assistant message | `sessionUsage` in `packages/cli/src/hooks/use-chat.tsx` |
+| Status bar (pinned bottom) | Running session total `12.4k tok ($0.0420)`, hidden until the session has used tokens; refreshes once per completed assistant message | `sessionUsage` in `packages/cli/src/hooks/use-chat.tsx` |
 | `/usage` dialog | Current session (in/out split), last 20 sessions with totals, `Open billing portal` | `GET /sessions?withUsage=true&limit=20` |
 | `GET /sessions/:id` | `usage: { inputTokens, outputTokens, totalTokens, costUsd, credits, perMessage[] }` | `getSessionUsage()` |
 | `GET /sessions?withUsage=true` | Per-session totals (no `perMessage`), default 20 rows, max `limit=100` | `getSessionUsage()` |
