@@ -25,10 +25,10 @@
   },
   "dependencies": {
     "@CleoCode/shared": "workspace:*",
-    "@ai-sdk/react": "^4.0.117",
+    "@ai-sdk/react": "^4.0.201",
     "@opentui/core": "0.5.12",
     "@opentui/react": "0.5.12",
-    "ai": "^7.0.114",
+    "ai": "^7.1.5",
     "date-fns": "^4.4.0",
     "hono": "^4.13.4",
     "open": "^11.0.4",

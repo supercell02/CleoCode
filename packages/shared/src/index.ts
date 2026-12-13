@@ -97,3 +97,13 @@ export {
     TOKEN_PER_MILLION,
     type TokenCounts,
 } from "./usage";
+
+export {
+    PROVIDER_CREDENTIAL_HEADER,
+    MAX_PROVIDER_CREDENTIAL_HEADER_BYTES,
+    providerCredentialSchema,
+    encodeProviderCredential,
+    decodeProviderCredential,
+    type ProviderCredential,
+    type DecodedProviderCredential,
+} from "./byok-credential";

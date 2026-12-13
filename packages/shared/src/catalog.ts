@@ -45,7 +45,9 @@ export const ALLOWED_PACKAGES: Readonly<Record<CatalogProtocol, readonly string[
         "@ai-sdk/azure",
     ],
     responses: ["@ai-sdk/openai", "@ai-sdk/azure", "@ai-sdk/xai"],
-    messages: ["@ai-sdk/anthropic", "@ai-sdk/google-vertex/anthropic"],
+    // Not "@ai-sdk/google-vertex/anthropic": it has no apiKey setting and would
+    // fall back to the server's own Google credentials.
+    messages: ["@ai-sdk/anthropic"],
     "generate-content": ["@ai-sdk/google", "@ai-sdk/google-vertex"],
     converse: ["@ai-sdk/amazon-bedrock"],
     "cohere-chat": ["@ai-sdk/cohere"],

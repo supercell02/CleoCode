@@ -14,22 +14,36 @@ import {
 import { db } from "@CleoCode/database/client";
 import type { Prisma } from "@CleoCode/database";
 import {
+  PROVIDER_CREDENTIAL_HEADER,
+  decodeProviderCredential,
   getToolContracts,
+  isByokModelId,
   modeSchema,
+  resolveProvider,
   type ModeType,
+  type ProviderCredential,
   type ToolContracts,
 } from "@CleoCode/shared";
 
 import { buildSystemPrompt } from "../system-prompt";
 import type { AuthenticatedEnv } from "../middleware/require-auth";
-import { requireCreditsBalance } from "../middleware/require-credits-balance";
+import { checkCreditsBalance } from "../middleware/require-credits-balance";
 import { calculateCreditsForUsage } from "../lib/credits";
 import { ingestAiUsage } from "../lib/polar";
 import { isSupportedChatModel, resolveChatModel } from "../lib/models";
+import {
+  ByokRequestError,
+  isKnownByokModel,
+  resolveByokChatModel,
+} from "../lib/byok";
+import { formatByokStreamError, mapByokProviderError, redactSecrets } from "../lib/byok-errors";
+import { getCatalogIndex } from "../lib/catalog";
 
 type ChatMessageMetadata = {
   mode?: ModeType;
   model?: string;
+  /** "credits": CleoCode platform model. "byok": billed by the user's provider. */
+  billing?: "credits" | "byok";
   durationMs?: number;
   usage?: LanguageModelUsage;
 };
@@ -55,7 +69,13 @@ const submitSchema = z.object({
     )
     .min(1),
   mode: modeSchema,
-  model: z.string().refine(isSupportedChatModel, "Unsupported model"),
+  model: z
+    .string()
+    .max(300)
+    .refine(
+      (model) => isSupportedChatModel(model) || isKnownByokModel(model),
+      "Unsupported model",
+    ),
 });
 
 const submitValidator = zValidator("json", submitSchema, (result, c) => {
@@ -74,13 +94,57 @@ function hasPendingToolCalls(messages: CleoCodeUIMessage) {
   });
 }
 
+type ChatTarget =
+  | {
+      billing: "credits";
+      resolved: ReturnType<typeof resolveChatModel>;
+      useTools: true;
+    }
+  | {
+      billing: "byok";
+      resolved: ReturnType<typeof resolveByokChatModel>;
+      credential: ProviderCredential;
+      providerLabel: string;
+      useTools: boolean;
+    };
+
 const app = new Hono<AuthenticatedEnv>().post(
   "/",
-  requireCreditsBalance,
   submitValidator,
   async (c) => {
     const userId = c.get("userId");
     const { id, messages, mode, model } = c.req.valid("json");
+    const byok = isByokModelId(model);
+
+    let target: ChatTarget;
+    if (byok) {
+      // BYOK: the user's provider bills them; no CleoCode credits needed.
+      const decoded = decodeProviderCredential(c.req.header(PROVIDER_CREDENTIAL_HEADER));
+      if (!decoded.ok) {
+        const code = decoded.reason === "missing" ? "byok_credential_missing" : "byok_credential_invalid";
+        return c.json({ error: `${decoded.message} Run /keys to add your key.`, code }, 422);
+      }
+      try {
+        const resolved = resolveByokChatModel(model, decoded.credential);
+        target = {
+          billing: "byok",
+          resolved,
+          credential: decoded.credential,
+          providerLabel: resolveProvider(resolved.provider, getCatalogIndex())?.label ?? resolved.provider,
+          useTools: resolved.supportsTools,
+        };
+      } catch (error) {
+        if (error instanceof ByokRequestError) {
+          return c.json({ error: error.message, code: error.code }, 422);
+        }
+        throw error;
+      }
+    } else {
+      const creditsError = await checkCreditsBalance(userId);
+      if (creditsError) return c.json({ error: creditsError.error }, creditsError.status);
+      target = { billing: "credits", resolved: resolveChatModel(model), useTools: true };
+    }
+    const billing = target.billing;
 
     const session = await db.session.findUnique({
       where: { id, userId },
@@ -92,7 +156,7 @@ const app = new Hono<AuthenticatedEnv>().post(
 
     const startTime = Date.now();
     const tools = getToolContracts(mode);
-    const resolvedModel = resolveChatModel(model);
+    const resolvedModel = target.resolved;
     const previousMessages = Array.isArray(session.messages)
       ? (session.messages as unknown as CleoCodeUIMessage[])
       : [];
@@ -101,7 +165,7 @@ const app = new Hono<AuthenticatedEnv>().post(
     for (const message of messages) {
       const incomingMessage = {
         ...message,
-        metadata: { ...message.metadata, mode, model },
+        metadata: { ...message.metadata, mode, model, billing },
       } satisfies CleoCodeUIMessage;
       const existingMessageIndex = mergedMessages.findIndex(
         (m) => m.id === incomingMessage.id,
@@ -122,14 +186,25 @@ const app = new Hono<AuthenticatedEnv>().post(
     const modelMessages = await convertToModelMessages(nextMessages, { tools });
     let completedUsage: LanguageModelUsage | null = null;
 
+    const knownSecrets = target.billing === "byok" ? [target.credential.apiKey] : [];
     const result = streamText({
       model: resolvedModel.model,
       system: buildSystemPrompt({ mode }),
       messages: modelMessages,
-      tools,
+      // Models without tool support (custom ids, NVIDIA Tier B/C) chat only.
+      ...(target.useTools ? { tools } : {}),
       providerOptions: resolvedModel.providerOptions,
       onFinish(event) {
         completedUsage = event.totalUsage;
+      },
+      onError({ error }) {
+        // Replaces the default console.error(error): never log raw provider errors for BYOK.
+        if (target.billing === "byok") {
+          const mapped = mapByokProviderError(error, target.providerLabel, knownSecrets);
+          console.warn("BYOK provider error", { provider: target.resolved.provider, code: mapped.code });
+          return;
+        }
+        console.error(error);
       },
     });
 
@@ -137,7 +212,7 @@ const app = new Hono<AuthenticatedEnv>().post(
       originalMessages: nextMessages,
       messageMetadata({ part }) {
         if (part.type === "start") {
-          return { mode, model };
+          return { mode, model, billing };
         }
 
         if (part.type !== "finish") return undefined;
@@ -151,6 +226,7 @@ const app = new Hono<AuthenticatedEnv>().post(
         return {
           mode,
           model,
+          billing,
           durationMs: Date.now() - startTime,
           ...(hasBillableUsage ? { usage } : {}),
         };
@@ -167,12 +243,14 @@ const app = new Hono<AuthenticatedEnv>().post(
           },
         });
 
+        // BYOK usage is billed by the user's provider, never in CleoCode credits.
+        if (target.billing !== "credits") return;
         if (!completedUsage) return;
 
         try {
           const billableUsage = calculateCreditsForUsage({
-            provider: resolvedModel.provider,
-            model: resolvedModel.modelId,
+            provider: target.resolved.provider,
+            model: target.resolved.modelId,
             usage: completedUsage,
           });
 
@@ -191,7 +269,12 @@ const app = new Hono<AuthenticatedEnv>().post(
         }
       },
       onError(error) {
-        return error instanceof Error ? error.message : String(error);
+        if (target.billing === "byok") {
+          return formatByokStreamError(
+            mapByokProviderError(error, target.providerLabel, knownSecrets),
+          );
+        }
+        return redactSecrets(error instanceof Error ? error.message : String(error));
       },
     });
   },

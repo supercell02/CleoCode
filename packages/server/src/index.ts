@@ -9,6 +9,7 @@ import auth from './routes/auth';
 import billing from './routes/billing';
 import models from './routes/models';
 import { startCatalogRefresh } from './lib/catalog';
+import { scrubSentryEvent } from './lib/sentry-scrub';
 
 
 const app = new Hono();
@@ -19,6 +20,9 @@ app.use(
     tracesSampleRate: 1.0,
     enableLogs: true,
     sendDefaultPii: true,
+    // BYOK keys and auth headers must never reach Sentry.
+    beforeSend: scrubSentryEvent,
+    beforeSendTransaction: scrubSentryEvent,
   }),
 );
 
