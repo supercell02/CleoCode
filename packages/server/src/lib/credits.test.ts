@@ -157,14 +157,16 @@ describe("calculateCreditsForUsage", () => {
 describe("getSessionUsage", () => {
     test("empty session = zeros", () => {
         const r = getSessionUsage([]);
-        expect(r).toEqual({
+        expect(r).toMatchObject({
             inputTokens: 0,
             outputTokens: 0,
             totalTokens: 0,
             costUsd: 0,
             credits: 0,
+            unpricedTokens: 0,
             perMessage: [],
         });
+        expect(r.billing.byok.byProvider).toEqual([]);
     });
 
     test("multi-message same model sums correctly", () => {
@@ -219,6 +221,37 @@ describe("getSessionUsage", () => {
         expect(r.perMessage[0]!.costUsd).toBe(0.000001);
         expect(r.costUsd).toBe(0);
         expect(r.credits).toBe(0);
+    });
+});
+
+describe("mixed credits + BYOK sessions (BYOK Phase 5)", () => {
+    test("credits count only CleoCode models; BYOK cost is split out", () => {
+        const r = getSessionUsage([
+            { id: "p", metadata: { model: "gpt-5.4", billing: "credits", usage: makeUsage(1_000_000, 0) } },
+            // Curated BYOK price (overlay): xAI grok-4.7 $2 / $6.
+            { id: "x", metadata: { model: "xai:grok-4.7", billing: "byok", usage: makeUsage(1_000_000, 0) } },
+            // NVIDIA has no price: counted, unpriced.
+            { id: "n", metadata: { model: "nvidia:moonshotai/kimi-k3.1-pro", billing: "byok", usage: makeUsage(400, 100) } },
+        ]);
+        expect(r.costUsd).toBe(4.5); // 2.5 platform + 2 BYOK
+        expect(r.credits).toBe(250); // $2.50 only
+        expect(r.totalTokens).toBe(2_000_500);
+        expect(r.unpricedTokens).toBe(500);
+        expect(r.billing.credits).toMatchObject({ costUsd: 2.5, totalTokens: 1_000_000, unpricedTokens: 0 });
+        expect(r.billing.byok).toMatchObject({ costUsd: 2, totalTokens: 1_000_500, unpricedTokens: 500 });
+        expect(r.billing.byok.byProvider.map((p) => [p.provider, p.costUsd, p.unpricedTokens])).toEqual([
+            ["xai", 2, 0],
+            ["nvidia", 0, 500],
+        ]);
+        expect(r.perMessage.find((m) => m.messageId === "n")).toMatchObject({ priced: false, costUsd: 0, billing: "byok" });
+    });
+
+    test("old messages without billing are inferred from the id", () => {
+        const r = getSessionUsage([
+            { id: "x", metadata: { model: "xai:grok-4.7", usage: makeUsage(1_000_000, 0) } },
+        ]);
+        expect(r.credits).toBe(0);
+        expect(r.billing.byok.costUsd).toBe(2);
     });
 });
 

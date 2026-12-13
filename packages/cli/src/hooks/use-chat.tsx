@@ -11,9 +11,8 @@ import {
 import {
   PROVIDER_CREDENTIAL_HEADER,
   encodeProviderCredential,
-  estimateCostUsd,
-  findChatModelPricing,
   parseQualifiedModelId,
+  summarizeUsage,
   type ModeType,
   type ToolContracts,
 } from "@CleoCode/shared";
@@ -25,6 +24,7 @@ import { getErrorMessage } from "../lib/http-errors";
 import { getCatalogIndex } from "../lib/catalog";
 import { getCredential } from "../lib/key-store";
 import { ByokError, providerLabel } from "../lib/model-selection";
+import type { UsageTotals } from "../lib/usage-format";
 
 /** Raised when `POST /chat` returns 402 (no credits left). */
 export class InsufficientCreditsError extends Error {
@@ -82,18 +82,11 @@ type ChatTools = {
 
 export type Message = UIMessage<ChatMessageMetadata, never, ChatTools>;
 
-export type SessionUsage = {
+/** Running totals of a session, split by billing (shared `summarizeUsage`). */
+export type SessionUsage = UsageTotals & {
   inputTokens: number;
   outputTokens: number;
-  totalTokens: number;
-  costUsd: number;
-};
-
-const EMPTY_SESSION_USAGE: SessionUsage = {
-  inputTokens: 0,
-  outputTokens: 0,
-  totalTokens: 0,
-  costUsd: 0,
+  unpricedTokens: number;
 };
 
 /**
@@ -189,41 +182,18 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
   // Running session totals. `metadata.usage` only arrives on `finish`
   // (server `routes/chat.ts`), so this recomputes exactly once per completed
   // assistant message. Skips streaming/aborted/history messages without
-  // usage and unknown models (never throws). Mirrors server `getSessionUsage`
-  // totals (per-message pricing, 4-decimal session total).
+  // usage and unknown models (never throws). Same shared `summarizeUsage` as
+  // the server's `getSessionUsage`, split into CleoCode credits vs BYOK.
   const catalog = useCatalogIndex();
   const sessionUsage = useMemo<SessionUsage>(() => {
-    let inputTokens = 0;
-    let outputTokens = 0;
-    let rawCostUsd = 0;
-
-    for (const m of chat.messages) {
-      const model = m.metadata?.model;
-      const usage = m.metadata?.usage;
-      if (!model || !usage) continue;
-
-      const inTokens = usage.inputTokens;
-      const outTokens = usage.outputTokens;
-      if (inTokens == null || outTokens == null) continue;
-
-      const supported = findChatModelPricing(model, catalog);
-      if (!supported) continue;
-
-      inputTokens += inTokens;
-      outputTokens += outTokens;
-      rawCostUsd += estimateCostUsd(
-        { inputTokens: inTokens, outputTokens: outTokens },
-        supported.pricing,
-      );
-    }
-
-    if (inputTokens === 0 && outputTokens === 0) return EMPTY_SESSION_USAGE;
-
+    const summary = summarizeUsage(chat.messages, catalog);
     return {
-      inputTokens,
-      outputTokens,
-      totalTokens: inputTokens + outputTokens,
-      costUsd: Math.round(rawCostUsd * 10000) / 10000,
+      inputTokens: summary.inputTokens,
+      outputTokens: summary.outputTokens,
+      totalTokens: summary.totalTokens,
+      costUsd: summary.costUsd,
+      unpricedTokens: summary.unpricedTokens,
+      billing: { credits: summary.credits, byok: summary.byok },
     };
   }, [chat.messages, catalog]);
 

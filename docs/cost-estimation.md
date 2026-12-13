@@ -54,6 +54,16 @@ Some models show `cost n/a` but still count tokens:
 - **Custom model ids.**
 - **Any model that isn't in the catalog.**
 
+## Credits vs your own keys
+
+Totals are split by who bills them (`summarizeUsage` in `packages/shared/src/usage-summary.ts`, used by both the server and the CLI):
+
+- **CleoCode credits**: platform models. Only these turn into credits.
+- **Billed by your providers**: models used with your own key (`provider:model`). The dollar figure is an estimate from the catalog price; your provider bills you directly.
+- **Unpriced tokens**: models with no known price (custom model ids, NVIDIA trial credits). The tokens are counted; the cost shows as `n/a`, for example `12.4k tok ($0.0420 + n/a)` or `500 tok (cost n/a)`.
+
+`/usage` shows the split, with a line per provider, whenever a session used your own keys. Messages saved before this change have no `billing` field; it is inferred from the model id (a `provider:` prefix means your key).
+
 ## Formula
 
 `estimateCostUsd()` (`packages/shared/src/usage.ts`, shared by CLI and server):
