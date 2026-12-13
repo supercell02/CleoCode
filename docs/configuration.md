@@ -11,6 +11,8 @@ Copy from `.env.example`:
 | `CATALOG_REFRESH` | Server: `off` disables the 6-hourly models.dev refresh (the bundled snapshot is used) |
 | `CLEOCODE_<PROVIDER>_API_KEY` | CLI: read-only fallback for a BYOK key, e.g. `CLEOCODE_NVIDIA_API_KEY` (CI, machines without a keychain). Hidden from agent `bash`/`grep` |
 | `BYOK_RATE_LIMIT_PER_MINUTE`, `BYOK_RATE_LIMIT_PER_HOUR` | Server: per-user limit on chats with the user's own keys (default 30 / 1000, per process). See `docs/byok.md` |
+| `CLEOCODE_FREE_NVIDIA_API_KEY` | Server: CleoCode's NVIDIA key for the free models (`free: true` in `shared/src/models.ts`). Unset: free models answer 503 `free_unavailable`. Deliberately not `NVIDIA_API_KEY`, which the CLI and `probe:nvidia` treat as a user's own key |
+| `FREE_RATE_LIMIT_PER_MINUTE`, `FREE_RATE_LIMIT_PER_HOUR` | Server: per-user limit on free-model chats (default 20 / 300, per process); over it → 429 `free_rate_limited` |
 | `ANTHROPIC_API_KEY` | Anthropic models via `@ai-sdk/anthropic` |
 | `OPENAI_API_KEY` | OpenAI models via `@ai-sdk/openai` |
 | `XAI_API_KEY` | CleoCode's Grok model (`grok-4.7`) via `@ai-sdk/xai` |

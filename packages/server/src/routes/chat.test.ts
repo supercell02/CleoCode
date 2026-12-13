@@ -19,7 +19,7 @@ mock.module("@CleoCode/database/client", () => ({
 mock.module("../lib/polar", () => ({ ingestAiUsage, getAvailableCreditsBalance }));
 
 const { default: chat } = await import("./chat");
-const { byokChatLimiter } = await import("../lib/rate-limit");
+const { byokChatLimiter, freeChatLimiter } = await import("../lib/rate-limit");
 
 const app = new Hono<{ Variables: { userId: string } }>()
     .use(async (c, next) => {
@@ -72,6 +72,7 @@ for (const level of ["log", "info", "warn", "error", "debug"] as const) {
 }
 
 afterAll(() => {
+    delete process.env.CLEOCODE_FREE_NVIDIA_API_KEY;
     globalThis.fetch = realFetch;
     Object.assign(console, realConsole);
 });
@@ -83,7 +84,11 @@ beforeEach(() => {
     providerRequests.length = 0;
     providerStatus = 200;
     byokChatLimiter.reset();
+    freeChatLimiter.reset();
+    process.env.CLEOCODE_FREE_NVIDIA_API_KEY = SERVER_KEY;
 });
+
+const SERVER_KEY = "nvapi-server-key-0987654321";
 
 const MODEL = "nvidia:moonshotai/kimi-k3.1-pro";
 
@@ -178,5 +183,40 @@ describe("POST /chat with a platform model", () => {
         const response = await post("gpt-5.4");
         expect(response.status).toBe(402);
         expect(getAvailableCreditsBalance).toHaveBeenCalledTimes(1);
+    });
+});
+
+describe("POST /chat with a free model", () => {
+    const FREE = "nvidia/nemotron-3.5-super-vl-120b-a12b";
+
+    test("streams with the server's NVIDIA key; no credits needed or charged", async () => {
+        const response = await post(FREE);
+        expect(response.status).toBe(200);
+        expect(await response.text()).toContain("hello");
+        await new Promise((resolve) => setTimeout(resolve, 20));
+
+        expect(providerRequests[0]).toEqual({
+            url: "https://integrate.api.nvidia.com/v1/chat/completions",
+            authorization: `Bearer ${SERVER_KEY}`,
+        });
+        expect(getAvailableCreditsBalance).not.toHaveBeenCalled();
+        expect(ingestAiUsage).not.toHaveBeenCalled();
+        expect(sessionUpdate).toHaveBeenCalledTimes(1);
+    });
+
+    test("server without CLEOCODE_FREE_NVIDIA_API_KEY → 503 free_unavailable, no provider call", async () => {
+        delete process.env.CLEOCODE_FREE_NVIDIA_API_KEY;
+        const response = await post(FREE);
+        expect(response.status).toBe(503);
+        expect(await response.json()).toMatchObject({ code: "free_unavailable" });
+        expect(providerRequests).toHaveLength(0);
+    });
+
+    test("per-user limit → 429 free_rate_limited with Retry-After", async () => {
+        for (let i = 0; i < 20; i++) freeChatLimiter.check("u1");
+        const response = await post(FREE);
+        expect(response.status).toBe(429);
+        expect(response.headers.get("Retry-After")).toBeTruthy();
+        expect(await response.json()).toMatchObject({ code: "free_rate_limited" });
     });
 });

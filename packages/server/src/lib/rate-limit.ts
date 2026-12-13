@@ -66,6 +66,16 @@ function positiveInt(value: string | undefined, fallback: number): number {
 }
 
 /**
+ * Free models (CleoCode pays, the user doesn't) per user. Defaults: 20 a
+ * minute, 300 an hour. Override with FREE_RATE_LIMIT_PER_MINUTE /
+ * FREE_RATE_LIMIT_PER_HOUR.
+ */
+export const freeChatLimiter = createRateLimiter([
+    { limit: positiveInt(process.env.FREE_RATE_LIMIT_PER_MINUTE, 20), windowMs: 60_000 },
+    { limit: positiveInt(process.env.FREE_RATE_LIMIT_PER_HOUR, 300), windowMs: 3_600_000 },
+]);
+
+/**
  * BYOK chat requests per user. Defaults: 30 a minute (bursts of agent tool
  * steps are one request each) and 1,000 an hour. Override with
  * BYOK_RATE_LIMIT_PER_MINUTE / BYOK_RATE_LIMIT_PER_HOUR.

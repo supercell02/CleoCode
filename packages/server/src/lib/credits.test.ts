@@ -149,7 +149,9 @@ describe("calculateCreditsForUsage", () => {
                 usage: makeUsage(100, 100),
             });
             expect(r.totalTokens).toBe(200);
-            expect(r.credits).toBeGreaterThanOrEqual(1);
+            // Free models cost nothing; every paid model costs at least 1 credit.
+            if ("free" in m) expect(r.credits).toBe(0);
+            else expect(r.credits).toBeGreaterThanOrEqual(1);
         }
     });
 });

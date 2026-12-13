@@ -18,6 +18,7 @@ import {
   decodeProviderCredential,
   getToolContracts,
   isByokModelId,
+  isFreeChatModel,
   modeSchema,
   resolveProvider,
   type ModeType,
@@ -30,14 +31,14 @@ import type { AuthenticatedEnv } from "../middleware/require-auth";
 import { checkCreditsBalance } from "../middleware/require-credits-balance";
 import { calculateCreditsForUsage } from "../lib/credits";
 import { ingestAiUsage } from "../lib/polar";
-import { isSupportedChatModel, resolveChatModel } from "../lib/models";
+import { FreeModelUnavailableError, isSupportedChatModel, resolveChatModel } from "../lib/models";
 import {
   ByokRequestError,
   isKnownByokModel,
   resolveByokChatModel,
 } from "../lib/byok";
 import { formatByokStreamError, mapByokProviderError, providerHttpStatus, redactSecrets } from "../lib/byok-errors";
-import { byokChatLimiter } from "../lib/rate-limit";
+import { byokChatLimiter, freeChatLimiter } from "../lib/rate-limit";
 import { getCatalogIndex } from "../lib/catalog";
 
 type ChatMessageMetadata = {
@@ -152,6 +153,23 @@ const app = new Hono<AuthenticatedEnv>().post(
         }
         throw error;
       }
+    } else if (isFreeChatModel(model)) {
+      // Free models: no credits needed or charged; CleoCode's key pays, so
+      // each user is rate-limited instead.
+      const limited = freeChatLimiter.check(userId);
+      if (!limited.ok) {
+        c.header("Retry-After", String(limited.retryAfterSeconds));
+        return c.json(
+          { error: `Too many requests to free models. Try again in ${limited.retryAfterSeconds}s.`, code: "free_rate_limited" },
+          429,
+        );
+      }
+      try {
+        target = { billing: "credits", resolved: resolveChatModel(model), useTools: true };
+      } catch (error) {
+        if (error instanceof FreeModelUnavailableError) return c.json({ error: error.message, code: "free_unavailable" }, 503);
+        throw error;
+      }
     } else {
       const creditsError = await checkCreditsBalance(userId);
       if (creditsError) return c.json({ error: creditsError.error }, creditsError.status);
@@ -261,8 +279,9 @@ const app = new Hono<AuthenticatedEnv>().post(
           },
         });
 
-        // BYOK usage is billed by the user's provider, never in CleoCode credits.
-        if (target.billing !== "credits") return;
+        // BYOK usage is billed by the user's provider, never in CleoCode credits;
+        // free models are never billed.
+        if (target.billing !== "credits" || isFreeChatModel(model)) return;
         if (!completedUsage) return;
 
         try {

@@ -69,7 +69,7 @@ test("/models: shows BYOK models for a saved key, search and select", async () =
     expect(screen).toContain("• OpenAI ›");
     expect(screen).not.toContain("CleoCode ›");
     expect(screen).toMatch(/NVIDIA ›\s+\d+ models · your key/);
-    expect(screen).toContain("Add another provider key");
+    expect(screen).toMatch(/Free ›\s+1 model · no credits needed/);
     expect(screen).not.toContain("Kimi K3.1 Pro");
 
     expect(screen).toContain("xAI ›");

@@ -2,6 +2,7 @@ export {
     SUPPORTED_CHAT_MODELS,
     DEFAULT_CHAT_MODEL_ID,
     findSupportedChatModel,
+    isFreeChatModel,
     RETIRED_CHAT_MODELS,
     type ModelPricing,
     type SupportedProvider,

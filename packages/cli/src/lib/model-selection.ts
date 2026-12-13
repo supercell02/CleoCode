@@ -12,6 +12,7 @@ import {
     Mode,
     SUPPORTED_CHAT_MODELS,
     isByokModelId,
+    isFreeChatModel,
     isValidModelId,
     listProviderModels,
     parseQualifiedModelId,
@@ -37,6 +38,8 @@ export type ModelListItem =
           badges: string[];
           /** The company behind the model (openai, anthropic). */
           provider: string;
+          /** Free for everyone (no credits): listed under "Free". */
+          free?: boolean;
       }
     | {
           kind: "byok";
@@ -84,17 +87,21 @@ export function modelBadges(model: ResolvedByokModel, catalog: CatalogIndex | un
  * BUILD mode, then "Custom model id…"), then "Add a provider key…".
  */
 export function buildModelList(mode: ModeType, catalog: CatalogIndex | undefined): ModelListItem[] {
-    const items: ModelListItem[] = SUPPORTED_CHAT_MODELS.map((model) => ({
-        kind: "platform" as const,
-        id: model.id,
-        label: model.id,
-        group: "CleoCode credits",
-        provider: model.provider,
-        badges: [
-            "tools",
-            formatPrice(model.pricing.inputUsdPerMillionTokens, model.pricing.outputUsdPerMillionTokens),
-        ],
-    }));
+    const items: ModelListItem[] = SUPPORTED_CHAT_MODELS.map((model) => {
+        const free = isFreeChatModel(model.id);
+        return {
+            kind: "platform" as const,
+            id: model.id,
+            label: free ? freeModelLabel(model.id, catalog) : model.id,
+            group: free ? "Free" : "CleoCode credits",
+            provider: model.provider,
+            free,
+            badges: [
+                "tools",
+                free ? "free" : formatPrice(model.pricing.inputUsdPerMillionTokens, model.pricing.outputUsdPerMillionTokens),
+            ],
+        };
+    });
 
     const keyed = new Set(listConfiguredProviders());
     const providers = listKeyProviders(catalog).filter((provider) => keyed.has(provider.id) || hasKey(provider.id));
@@ -143,10 +150,19 @@ export type ProviderListItem =
       }
     | { kind: "add-key"; id: string; label: string };
 
-/** Which provider (company) a model belongs to. */
+/** Key of the "Free" entry in the provider list. */
+export const FREE_PROVIDER_KEY = "free";
+
+/** Human name for a free model ("NVIDIA: Nemotron 3.5 Super VL"), else the id. */
+function freeModelLabel(id: string, catalog: CatalogIndex | undefined): string {
+    return resolveByokModel(`nvidia:${id}`, catalog)?.label ?? id;
+}
+
+/** Which provider (company) a model belongs to; free models go under "Free". */
 export function providerKeyOf(item: ModelListItem): string | null {
     switch (item.kind) {
         case "platform":
+            return item.free ? FREE_PROVIDER_KEY : item.provider;
         case "byok":
             return item.provider;
         case "custom":
@@ -158,6 +174,7 @@ export function providerKeyOf(item: ModelListItem): string | null {
 
 /** Provider for a saved model id (`gpt-5.4` → openai, `nvidia:x` → nvidia). */
 export function providerKeyOfModelId(id: string): string | undefined {
+    if (isFreeChatModel(id)) return FREE_PROVIDER_KEY;
     return parseQualifiedModelId(id)?.provider ?? SUPPORTED_CHAT_MODELS.find((model) => model.id === id)?.provider;
 }
 
@@ -184,7 +201,7 @@ export function buildProviderList(models: readonly ModelListItem[], catalog: Cat
         const entry = stats.get(key)!;
         if (item.kind === "platform") {
             entry.count++;
-            entry.credits++;
+            if (!item.free) entry.credits++;
         } else {
             entry.hasKey = true;
             if (item.kind === "byok") entry.count++;
@@ -192,8 +209,21 @@ export function buildProviderList(models: readonly ModelListItem[], catalog: Cat
     }
 
     const plural = (n: number) => `${n} model${n === 1 ? "" : "s"}`;
+    // "Free" always first.
+    order.sort((a, b) => Number(b === FREE_PROVIDER_KEY) - Number(a === FREE_PROVIDER_KEY));
     const result: ProviderListItem[] = order.map((key) => {
         const { count, credits, hasKey } = stats.get(key)!;
+        if (key === FREE_PROVIDER_KEY) {
+            return {
+                kind: "provider",
+                id: key,
+                label: "Free",
+                count,
+                creditsCount: 0,
+                hasKey: false,
+                detail: `${plural(count)} · no credits needed`,
+            };
+        }
         const billing = credits > 0 && hasKey ? "CleoCode credits + your key" : hasKey ? "your key" : "CleoCode credits";
         return {
             kind: "provider",

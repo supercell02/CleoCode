@@ -21,6 +21,7 @@ Single source of truth for what CleoCode can do today and what is planned next.
   - `gpt-5.4`, `gpt-5.4-mini`, `gpt-6-luna` (openai)
   - `grok-4.7` (xai)
   - `gemini-4-carbon`, `gemini-4-hydrogen` (google)
+  - Free (no credits, `free: true`): `nvidia/nemotron-3.5-super-vl-120b-a12b`, served with the server's `CLEOCODE_FREE_NVIDIA_API_KEY`, rate-limited per user. Listed first in `/models` under "Free".
   - Default: `gpt-5.4` (`packages/shared/src/models.ts:72`).
 - Model picker via `/models` dialog (`packages/cli/src/components/command-menu/commands.tsx:24`, `packages/cli/src/components/dialogs/models-dialog.tsx`).
 - Server-side resolution to `anthropic()` / `openai()` / `xai()` / `google()` SDKs (`packages/server/src/lib/models.ts:98`).

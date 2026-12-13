@@ -3,15 +3,34 @@ export type ModelPricing = {
     outputUsdPerMillionTokens: number;
 };
 
-export type SupportedProvider = "openai" | "anthropic" | "xai" | "google";
+export type SupportedProvider = "openai" | "anthropic" | "xai" | "google" | "nvidia";
 
 type SupportedChatModelDefinition ={
     id: string;
     provider: SupportedProvider;
     pricing: ModelPricing;
+    /**
+     * Free for every signed-in user: no credits needed or charged. Served
+     * with CleoCode's own key and rate-limited per user. Shown under "Free"
+     * in /models.
+     */
+    free?: true;
 };
 
 export const SUPPORTED_CHAT_MODELS =  [
+    // ---- Free models (add more here: provider "nvidia" + free: true) ----
+    {
+        // NVIDIA API catalog (build.nvidia.com), free-tier endpoint. Served
+        // with the server's CLEOCODE_FREE_NVIDIA_API_KEY; tool calling and reasoning per
+        // the NVIDIA overlay in byok-models.ts.
+        id: "nvidia/nemotron-3.5-super-vl-120b-a12b",
+        provider: "nvidia",
+        free: true,
+        pricing: {
+            inputUsdPerMillionTokens: 0,
+            outputUsdPerMillionTokens: 0
+        },
+    },
     {
         id: "claude-sonnet-4-6",
         provider: "anthropic",
@@ -99,6 +118,12 @@ export type SupportedChatModelId = SupportedChatModel["id"];
 
 export function findSupportedChatModel(modelId: string){
     return SUPPORTED_CHAT_MODELS.find((model) => model.id === modelId);
+}
+
+/** True for CleoCode models that are free for everyone (no credits). */
+export function isFreeChatModel(modelId: string): boolean {
+    const model: SupportedChatModelDefinition | undefined = findSupportedChatModel(modelId);
+    return model?.free === true;
 }
 
 /**

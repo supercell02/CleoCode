@@ -16,6 +16,7 @@ import {
 import { outdatedServerError, prepareChatRequest, type Message } from "../hooks/use-chat";
 import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } from "./key-store";
 import { lacksTools,
+    FREE_PROVIDER_KEY,
     ByokError,
     buildModelList,
     billingTag,
@@ -164,15 +165,16 @@ describe("/models providers → models", () => {
         await setKey("nvidia", KEY);
         const models = buildModelList("PLAN", catalog);
         const providers = buildProviderList(models, catalog);
-        expect(providers.map((entry) => entry.id)).toEqual(["anthropic", "openai", "xai", "google", "nvidia", "add-key"]);
-        expect(providers.map((entry) => entry.label).slice(0, 5)).toEqual(["Anthropic", "OpenAI", "xAI", "Google Gemini", "NVIDIA"]);
-        expect(providers[1]).toMatchObject({ detail: expect.stringMatching(/models · CleoCode credits$/), hasKey: false });
-        expect(providers[2]).toMatchObject({ detail: "1 model · CleoCode credits" });
-        expect(providers[3]).toMatchObject({ detail: "2 models · CleoCode credits" });
-        expect(providers[4]).toMatchObject({ detail: expect.stringMatching(/models · your key$/), creditsCount: 0 });
+        expect(providers.map((entry) => entry.id)).toEqual(["free", "anthropic", "openai", "xai", "google", "nvidia", "add-key"]);
+        expect(providers.map((entry) => entry.label).slice(0, 6)).toEqual(["Free", "Anthropic", "OpenAI", "xAI", "Google Gemini", "NVIDIA"]);
+        expect(providers[0]).toMatchObject({ detail: "1 model · no credits needed", creditsCount: 0 });
+        expect(providers[2]).toMatchObject({ detail: expect.stringMatching(/models · CleoCode credits$/), hasKey: false });
+        expect(providers[3]).toMatchObject({ detail: "1 model · CleoCode credits" });
+        expect(providers[4]).toMatchObject({ detail: "2 models · CleoCode credits" });
+        expect(providers[5]).toMatchObject({ detail: expect.stringMatching(/models · your key$/), creditsCount: 0 });
 
         const nvidiaModels = modelsForProvider(models, "nvidia");
-        const nvidia = providers[4]!;
+        const nvidia = providers[5]!;
         expect(nvidia.kind === "provider" && nvidia.count).toBe(nvidiaModels.filter((m) => m.kind === "byok").length);
         expect(nvidiaModels.at(-1)?.kind).toBe("custom");
         expect(modelsForProvider(models, "openai").every((m) => m.kind === "platform")).toBe(true);
@@ -297,5 +299,16 @@ describe("outdated server (pre-BYOK) rejecting provider:model ids", () => {
         expect(outdatedServerError(422, zodMessage, body("nvidia:m"), "x")).toBeNull();
         expect(outdatedServerError(400, "Bad mode", body("nvidia:m"), "x")).toBeNull();
         expect(outdatedServerError(400, zodMessage, undefined, "x")).toBeNull();
+    });
+});
+
+describe("free models", () => {
+    test("listed under Free with a 'free' badge, not under NVIDIA or a company", () => {
+        const items = buildModelList("BUILD", undefined);
+        const free = modelsForProvider(items, FREE_PROVIDER_KEY);
+        expect(free.map((item) => item.id)).toEqual(["nvidia/nemotron-3.5-super-vl-120b-a12b"]);
+        expect(free[0]).toMatchObject({ label: "NVIDIA: Nemotron 3.5 Super VL", badges: ["tools", "free"] });
+        expect(providerKeyOfModelId("nvidia/nemotron-3.5-super-vl-120b-a12b")).toBe(FREE_PROVIDER_KEY);
+        expect(modelsForProvider(items, "nvidia").some((item) => item.id === free[0]!.id)).toBe(false);
     });
 });

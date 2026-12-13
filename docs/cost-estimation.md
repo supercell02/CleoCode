@@ -20,6 +20,8 @@ Verified against the official pricing pages on 2026-12-13 (standard tier, all ma
 | `gemini-4-carbon` | google | 4.00 | 20.00 | 0.20 | Active (ai.google.dev pricing, paid tier; output includes thinking) |
 | `gemini-4-hydrogen` | google | 1.50 | 7.50 | 0.075 | Active (same source) |
 
+Free models (`free: true`, e.g. `nvidia/nemotron-3.5-super-vl-120b-a12b`) are priced at $0: no credits are checked or charged, and usage shows $0.00.
+
 Not offered as a CleoCode model: `gemini-3.8-flash`, whose list price doubles on 2027-01-01 ($0.75/$3.75 → $1.50/$7.50). Billing at today's price would under-charge from that date.
 
 Retired models (`RETIRED_CHAT_MODELS` in `models.ts`) can't be selected or billed. Saved sessions still reference them, so usage totals keep using their last price:

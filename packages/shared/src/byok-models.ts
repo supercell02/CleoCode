@@ -96,7 +96,11 @@ export type ResolvedByokModel = {
 const VERIFIED = "2026-12-13";
 
 /** Same models as the platform list, priced at the same official list prices. */
-const PLATFORM_MIRRORS: ByokModelDefinition[] = SUPPORTED_CHAT_MODELS.map((model) => ({
+// Free models are not mirrored: with your own key they're plain NVIDIA models
+// (curated below, NVIDIA trial pricing), not priced at CleoCode's $0.
+const PLATFORM_MIRRORS: ByokModelDefinition[] = SUPPORTED_CHAT_MODELS.filter(
+    (model) => !("free" in model),
+).map((model) => ({
     provider: model.provider,
     modelId: model.id,
     label: model.id,

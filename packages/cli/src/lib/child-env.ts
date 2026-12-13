@@ -18,6 +18,8 @@ const CLEOCODE_KEY_PATTERN = /^CLEOCODE_.+_API_KEY$/;
 
 export function blockedEnvNames(): Set<string> {
     const names = new Set(getAllProviderKeyEnvVars().map((name) => name.toUpperCase()));
+    // CleoCode's own server key for free models (dev runs load the root .env).
+    names.add("CLEOCODE_FREE_NVIDIA_API_KEY");
     for (const provider of getCatalogIndex()?.catalog.providers ?? []) {
         for (const name of provider.env) {
             if (/_API_KEY$/i.test(name)) names.add(name.toUpperCase());

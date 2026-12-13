@@ -188,8 +188,8 @@ describe("BYOK model catalog", () => {
         }
     });
 
-    test("platform models are mirrored for OpenAI and Anthropic keys", () => {
-        for (const model of SUPPORTED_CHAT_MODELS) {
+    test("paid platform models are mirrored for the maker's own key", () => {
+        for (const model of SUPPORTED_CHAT_MODELS.filter((m) => !("free" in m))) {
             const mirror = findByokModel(`${model.provider}:${model.id}`);
             expect(mirror?.pricing).toEqual(model.pricing);
         }
