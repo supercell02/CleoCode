@@ -15,6 +15,7 @@ import { useDialog } from "../../providers/dialog";
 import { DialogSearchList } from "../../providers/dialog/dialog-search-list";
 import { useKeyboardLayer } from "../../providers/keyboard-layer";
 import { useTheme } from "../../providers/theme";
+import { useToast } from "../../providers/toast";
 import { useCatalogIndex } from "../../lib/catalog";
 import { getKey, useKeyStoreVersion } from "../../lib/key-store";
 import {
@@ -22,6 +23,7 @@ import {
     billingTag,
     buildProviderList,
     checkCustomModelListed,
+    lacksTools,
     matchesModelItem,
     matchesProviderItem,
     modelsForProvider,
@@ -47,6 +49,7 @@ type ModelLevelItem = { kind: "back"; id: string } | { kind: "model"; id: string
 
 export const ModelsDialogContent = ({ mode, currentModel, onSelectModel }: ModelsDialogContentProps) => {
     const dialog = useDialog();
+    const toast = useToast();
     const catalog = useCatalogIndex();
     const keysVersion = useKeyStoreVersion();
     const models = useMemo(() => buildModelList(mode, catalog), [mode, catalog, keysVersion]);
@@ -66,8 +69,17 @@ export const ModelsDialogContent = ({ mode, currentModel, onSelectModel }: Model
             onSelectModel(id);
             savePreferredModel(id);
             dialog.close();
+            // Chat-only models get no tools: say so once, here, not in the input bar.
+            if (lacksTools(id, catalog)) {
+                const name = models.find((item) => item.id === id)?.label ?? id;
+                toast.show({
+                    variant: "info",
+                    duration: 6000,
+                    message: `${name} can't read or edit files (chat only). Pick a model with tools to work on your project.`,
+                });
+            }
         },
-        [onSelectModel, dialog],
+        [onSelectModel, dialog, catalog, models, toast],
     );
 
     const selectModel = useCallback(
