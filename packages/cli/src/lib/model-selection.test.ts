@@ -11,11 +11,13 @@ import {
     findProvider,
     indexCatalog,
     normalizeModelsDev,
+    resolveByokModel,
 } from "@CleoCode/shared";
 
 import { outdatedServerError, prepareChatRequest, type Message } from "../hooks/use-chat";
 import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } from "./key-store";
 import { lacksTools,
+    modelBadges,
     FREE_PROVIDER_KEY,
     ByokError,
     buildModelList,
@@ -310,5 +312,14 @@ describe("free models", () => {
         expect(free[0]).toMatchObject({ label: "NVIDIA: Nemotron 3.5 Super VL", badges: ["tools", "free"] });
         expect(providerKeyOfModelId("nvidia/nemotron-3.5-super-vl-120b-a12b")).toBe(FREE_PROVIDER_KEY);
         expect(modelsForProvider(items, "nvidia").some((item) => item.id === free[0]!.id)).toBe(false);
+    });
+});
+
+describe("chat-only models are labelled", () => {
+    test("tool-less models get a 'chat only' badge instead of 'tools'", () => {
+        const omni = resolveByokModel("nvidia:nvidia/nemotron-3-nano-omni-30b-a3b-reasoning", undefined)!;
+        expect(modelBadges(omni, undefined)[0]).toBe("chat only");
+        const kimi = resolveByokModel("nvidia:moonshotai/kimi-k3.1-pro", undefined)!;
+        expect(modelBadges(kimi, undefined)[0]).toBe("tools");
     });
 });

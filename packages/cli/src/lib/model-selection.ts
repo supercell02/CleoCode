@@ -65,10 +65,13 @@ function formatPrice(input: number, output: number): string {
     return `$${fmt(input)}/$${fmt(output)}`;
 }
 
-/** Badges: tools, reasoning, context, price per 1M tokens in/out ("free" / "n/a"). */
+/**
+ * Badges: tools (or "chat only": can't read or edit files), reasoning,
+ * context, price per 1M tokens in/out ("free" / "n/a").
+ */
 export function modelBadges(model: ResolvedByokModel, catalog: CatalogIndex | undefined): string[] {
     const badges: string[] = [];
-    if (model.supportsTools) badges.push("tools");
+    badges.push(model.supportsTools ? "tools" : "chat only");
     if (model.reasoningEfforts?.length || catalog?.model(model.id)?.model.reasoning) badges.push("reasoning");
     if (model.contextWindow) badges.push(formatTokens(model.contextWindow));
     if (model.pricing) {

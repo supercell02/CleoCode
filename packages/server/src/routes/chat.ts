@@ -220,7 +220,7 @@ const app = new Hono<AuthenticatedEnv>().post(
     const knownSecrets = target.billing === "byok" ? [target.credential.apiKey] : [];
     const result = streamText({
       model: resolvedModel.model,
-      system: buildSystemPrompt({ mode }),
+      system: buildSystemPrompt({ mode, tools: target.useTools }),
       messages: modelMessages,
       // Models without tool support (custom ids, NVIDIA Tier B/C) chat only.
       ...(target.useTools ? { tools } : {}),

@@ -18,6 +18,8 @@ import { formatUsd } from "../lib/usage-format";
 import { parseByokError } from "../lib/model-selection";
 import { setKeyStatus } from "../lib/key-store";
 import { parseQualifiedModelId } from "@CleoCode/shared";
+import { attachmentPath } from "../lib/file-mentions";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 
 type SessionData = InferResponseType<(typeof apiClient.sessions)[":id"]["$get"], 200>;
 
@@ -32,17 +34,37 @@ const sessionLocationSchema = z.object({
     .optional(),
 });
 
+/**
+ * The last reply is still being worked on: streaming, or between requests of
+ * the agent loop (a local tool is running, or its result is about to be sent).
+ * Exported for tests.
+ */
+export function isReplyInProgress(messages: Message[], status: string): boolean {
+  const last = messages.at(-1);
+  if (last?.role !== "assistant") return false;
+  if (status === "submitted" || status === "streaming") return true;
+  if (status === "error") return false;
+  const toolParts = last.parts.filter((part) => part.type === "dynamic-tool" || part.type.startsWith("tool-"));
+  const waiting = toolParts.some((part) => {
+    const state = (part as { state?: string }).state;
+    return state === "input-streaming" || state === "input-available";
+  });
+  return waiting || lastAssistantMessageIsCompleteWithToolCalls({ messages });
+}
+
 function ChatMessage(
-  { msg }:{
-    msg: Message
+  { msg, streaming = false }:{
+    msg: Message;
+    /** The reply being generated right now: tool calls are shown only then. */
+    streaming?: boolean;
   }
 ){
   if (msg.role === "user") {
-    const text = msg.parts
-      .filter((p) => p.type === "text")
-      .map((p) => p.text)
-      .join("");
-    return <UserMessage message={text} mode={msg.metadata?.mode ?? "BUILD"} />;
+    const texts = msg.parts.filter((p) => p.type === "text").map((p) => p.text);
+    // `@path` attachments are extra text parts: show their paths, not contents.
+    const attached = texts.map(attachmentPath).filter((path): path is string => path != null);
+    const text = texts.filter((t) => attachmentPath(t) == null).join("");
+    return <UserMessage message={text} mode={msg.metadata?.mode ?? "BUILD"} attachments={attached} />;
   }
 
   return (<BotMessage 
@@ -51,7 +73,7 @@ function ChatMessage(
      mode={msg.metadata?.mode ?? "BUILD"}
      durationMs={msg.metadata?.durationMs}
      usage={msg.metadata?.usage}
-     streaming={false}
+     streaming={streaming}
   />);
 };
 
@@ -76,6 +98,18 @@ session: SessionData }) {
 
   const { mode, model } = usePromptConfig();
   const toast = useToast();
+
+  // Sends, then reports @mentions that could not be attached.
+  const send = (userText: string, sendMode: ModeType, sendModel: string) => {
+    void submit({ userText, mode: sendMode, model: sendModel }).then((problems) => {
+      if (problems.length === 0) return;
+      toast.show({
+        variant: "info",
+        duration: 7000,
+        message: problems.map((problem) => `@${problem.path} ${problem.reason}.`).join(" "),
+      });
+    });
+  };
 
   // Warn once when the running total crosses the threshold during this visit.
   // Seeded with the loaded total so reopening an already-expensive session
@@ -130,22 +164,22 @@ session: SessionData }) {
   useEffect(() => {
     if (!initialPrompt || hasSubmittedInitialPromptRef.current) return;
     hasSubmittedInitialPromptRef.current = true;
-    void submit({
-      userText: initialPrompt.message,
-      mode: initialPrompt.mode,
-      model: initialPrompt.model
-    });
+    send(initialPrompt.message, initialPrompt.mode, initialPrompt.model);
   },[initialPrompt, submit])
 
   return (
     <SessionShell
-      onSubmit={(text) => submit({ userText: text, mode: mode, model: model })}
+      onSubmit={(text) => send(text, mode, model)}
       loading={status === "submitted" || status === "streaming"}
       interruptible={status === "submitted" || status === "streaming"}
       usage={sessionUsage}
     >
-      {messages.map((msg) => (
-        <ChatMessage key={msg.id} msg={msg} />
+      {messages.map((msg, index) => (
+        <ChatMessage
+          key={msg.id}
+          msg={msg}
+          streaming={index === messages.length - 1 && isReplyInProgress(messages, status)}
+        />
       ))}
       {error && <ErrorMessage message={byokError?.message ?? error.message} />}
     </SessionShell>

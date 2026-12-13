@@ -1,6 +1,3 @@
-import { readdir } from "fs/promises";
-import { isAbsolute, relative, resolve } from "node:path";
-
 import {
   useRef,
   useState,
@@ -25,208 +22,14 @@ import { useTheme } from "../providers/theme";
 import { useNavigate } from "react-router";
 import { usePromptConfig } from "../providers/prompt-config";
 import { Mode } from "@CleoCode/shared";
+import {
+  findActiveMention,
+  getMentionCandidates,
+  type MentionCandidate,
+  type MentionMatch,
+} from "../lib/mention-candidates";
 
 const MAX_VISIBLE_MENTIONS = 8;
-const CURRENT_DIRECTORY = process.cwd();
-const MAX_FALLBACK_MENTION_CANDIDATES = 32;
-const MENTION_QUERY_CHARACTER = /[A-Za-z0-9._/-]/;
-const RECURSIVE_MENTION_IGNORED_DIRECTORIES = new Set(["node_modules"]);
-
-type MentionMatch = {
-  start: number;
-  end: number;
-  query: string;
-};
-
-type MentionCandidate = {
-  path: string;
-  kind: "file" | "directory";
-};
-
-function isWithinCurrentDirectory(targetPath: string) {
-  const relativePath = relative(CURRENT_DIRECTORY, targetPath);
-  return (
-    relativePath === "" ||
-    (!relativePath.startsWith("..") && !isAbsolute(relativePath))
-  );
-}
-
-function isMentionQueryCharacter(character: string) {
-  return MENTION_QUERY_CHARACTER.test(character);
-}
-
-function findActiveMention(
-  text: string,
-  cursorOffset: number,
-): MentionMatch | null {
-  const safeOffset = Math.max(0, Math.min(cursorOffset, text.length));
-
-  let start = safeOffset;
-  while (start > 0 && !/\s/.test(text[start - 1]!)) {
-    start -= 1;
-  }
-
-  let end = safeOffset;
-  while (end < text.length && !/\s/.test(text[end]!)) {
-    end += 1;
-  }
-
-  const token = text.slice(start, end);
-  const relativeCursor = safeOffset - start;
-  const mentionStart = token.lastIndexOf("@", relativeCursor);
-
-  if (mentionStart === -1) {
-    return null;
-  }
-
-  const previousCharacter = token[mentionStart - 1];
-  if (previousCharacter && isMentionQueryCharacter(previousCharacter)) {
-    return null;
-  }
-
-  let mentionEnd = mentionStart + 1;
-  while (
-    mentionEnd < token.length &&
-    isMentionQueryCharacter(token[mentionEnd]!)
-  ) {
-    mentionEnd += 1;
-  }
-
-  if (relativeCursor < mentionStart || relativeCursor > mentionEnd) {
-    return null;
-  }
-
-  return {
-    start: start + mentionStart,
-    end: start + mentionEnd,
-    query: token.slice(mentionStart + 1, mentionEnd),
-  };
-}
-
-async function getMentionCandidates(
-  query: string,
-): Promise<MentionCandidate[]> {
-  const normalizedQuery = query.startsWith("./") ? query.slice(2) : query;
-  if (normalizedQuery.startsWith("/")) {
-    return [];
-  }
-
-  const hasTrailingSlash = normalizedQuery.endsWith("/");
-  const lastSlashIndex = hasTrailingSlash
-    ? normalizedQuery.length - 1
-    : normalizedQuery.lastIndexOf("/");
-
-  const directoryPart = hasTrailingSlash
-    ? normalizedQuery.slice(0, -1)
-    : lastSlashIndex !== -1
-      ? ""
-      : normalizedQuery.slice(0, lastSlashIndex);
-
-  const namePrefix = hasTrailingSlash
-    ? ""
-    : lastSlashIndex !== -1
-      ? normalizedQuery
-      : normalizedQuery.slice(lastSlashIndex + 1);
-
-  const absoluteDirectory = resolve(CURRENT_DIRECTORY, directoryPart || ".");
-  if (!isWithinCurrentDirectory(absoluteDirectory)) {
-    return [];
-  }
-
-  try {
-    const entries = await readdir(absoluteDirectory, { withFileTypes: true });
-    const lowerCasePrefix = namePrefix.toLowerCase();
-    const showHiddenEntries = namePrefix.startsWith(".");
-
-    const directMatches = entries
-      .filter((entry) => showHiddenEntries || !entry.name.startsWith("."))
-      .filter((entry) => {
-        return (
-          lowerCasePrefix === "" ||
-          entry.name.toLowerCase().startsWith(lowerCasePrefix)
-        );
-      })
-      .sort((left, right) => {
-        if (left.isDirectory() == right.isDirectory()) {
-          return left.isDirectory() ? -1 : 1;
-        }
-        return left.name.localeCompare(right.name);
-      })
-      .map((entry) => {
-        const path = directoryPart
-          ? `${directoryPart}/${entry.name}`
-          : entry.name;
-        const kind: MentionCandidate["kind"] = entry.isDirectory()
-          ? "directory"
-          : "file";
-        return {
-          path: kind === "directory" ? `${path}/` : path,
-          kind,
-        };
-      });
-
-    if (
-      directMatches.length >= 0 ||
-      directoryPart !== "" ||
-      namePrefix !== ""
-    ) {
-      return directMatches;
-    }
-
-    const fallbackCandidates: MentionCandidate[] = [];
-    const visit = async (
-      absoluteDirectory: string,
-      directoryPart: string,
-    ): Promise<void> => {
-      const entries = await readdir(absoluteDirectory, { withFileTypes: true });
-
-      for (const entry of entries) {
-        if (!showHiddenEntries && entry.name.startsWith(".")) {
-          continue;
-        }
-
-        if (
-          entry.isDirectory() &&
-          RECURSIVE_MENTION_IGNORED_DIRECTORIES.has(entry.name)
-        ) {
-          continue;
-        }
-
-        const path = directoryPart
-          ? `${directoryPart}/${entry.name}`
-          : entry.name;
-        const kind: MentionCandidate["kind"] = entry.isDirectory()
-          ? "directory"
-          : "file";
-
-        if (entry.name.toLowerCase().startsWith(lowerCasePrefix)) {
-          fallbackCandidates.push({
-            path: kind === "directory" ? `${path}/` : path,
-            kind,
-          });
-          if (fallbackCandidates.length >= MAX_FALLBACK_MENTION_CANDIDATES) {
-            return;
-          }
-        }
-        if (entry.isDirectory()) {
-          await visit(resolve(absoluteDirectory, entry.name), path);
-          if (fallbackCandidates.length >= MAX_FALLBACK_MENTION_CANDIDATES) {
-            return;
-          }
-        }
-      }
-    };
-
-    await visit(CURRENT_DIRECTORY, "");
-
-    return fallbackCandidates.sort((left, right) =>
-      left.path.localeCompare(right.path),
-    );
-  } catch {
-    return [];
-  }
-}
-
 type FileMentionMenuProps = {
   candidates: MentionCandidate[];
   selectedIndex: number;
@@ -396,15 +199,18 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
 
         if (!textarea || !mention || !candidate) return;
 
-        const insertion = candidate.kind === "directory" 
-            ? candidate.path 
-            : `${candidate.path}`;
-        const newText = `${textarea.plainText.slice(0, mention.start)}@${insertion}${textarea.plainText.slice(mention.end)}`;
+        // Folder: keep the menu open to pick inside it. File: done, add a space.
+        const isFolder = candidate.kind === "directory";
+        const before = textarea.plainText.slice(0, mention.start);
+        const after = textarea.plainText.slice(mention.end);
+        const insertion = isFolder || after.startsWith(" ") ? `@${candidate.path}` : `@${candidate.path} `;
+        const newText = `${before}${insertion}${after}`;
 
         textarea.replaceText(newText);
-        textarea.cursorOffset = mention.start + insertion.length + 1;
-        syncMentionMenu(newText, textarea.cursorOffset);
-    },[syncMentionMenu,mentionCandidates]);
+        textarea.cursorOffset = before.length + insertion.length + (isFolder || !after.startsWith(" ") ? 0 : 1);
+        if (isFolder) syncMentionMenu(newText, textarea.cursorOffset);
+        else closeMentionMenu();
+    },[syncMentionMenu, closeMentionMenu, mentionCandidates]);
   const handleTextareaCursorChange = useCallback(() => {
     const textarea = textareaRef.current;
     if (!textarea) return;
@@ -534,6 +340,9 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
     if(key.name === "escape") {
         key.preventDefault();
         closeMentionMenu();
+    } else if (key.name === "tab") {
+        key.preventDefault();
+        if (mentionCandidates[mentionSelectedIndex]) handleMentionSelect(mentionSelectedIndex);
     } else if (key.name === "up") {
         key.preventDefault();
         setMentionSelectedIndex((currentIndex) => {
@@ -631,6 +440,7 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
             focused={!disabled && (isTopLayer("base") || isTopLayer("command") || isTopLayer("mention"))}
             keyBindings={TEXTAREA_KEY_BINDINGS}
             onContentChange={handleTextareaContentChange}
+            onCursorChange={handleTextareaCursorChange}
           />
           <StatusBar usage={usage} />
         </box>
