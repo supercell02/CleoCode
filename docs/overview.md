@@ -11,7 +11,7 @@ Built with **Bun**, **OpenTUI + React**, **Hono**, and **AI SDK**.
   - `gpt-5.4`, `gpt-5.4-mini`, `gpt-6-luna` (openai)
   - Default: `gpt-5.4`
 - **Terminal-native**: CLI renderer via `@opentui/core` (`packages/cli/src/index.tsx`), memory router with `/`, `/sessions/new`, `/sessions/:id`.
-- **Client / server split**: CLI talks to Hono server over HTTP (`API_URL`, default `http://localhost:3000`).
+- **Client / server split**: CLI talks to Hono server over HTTP (`API_URL`; defaults to `http://localhost:3000` in dev and the production server in the built CLI).
 - **Auth + billing enforced server-side**: Clerk auth (`require-auth`), Polar credits (`require-credits-balance`, `ingestAiUsage`).
 
 See `setup.md`, `usage.md`, `architecture.md`, `configuration.md`, `features.md` (current vs incoming feature list).

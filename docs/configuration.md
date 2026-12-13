@@ -6,7 +6,7 @@ Copy from `.env.example`:
 
 | Var | Used for |
 |---|---|
-| `API_URL` | CLI → server base URL, default `http://localhost:3000` |
+| `API_URL` | CLI → server base URL override. Unset: `http://localhost:3000` when running from source (`bun run dev:cli`), `PROD_API_URL` (`packages/cli/src/lib/config.ts`) in the bundle from `bun run build:cli`. Precedence: env > `~/.cleocode/config.json` `apiUrl` > that default |
 | `DATABASE_URL` | Prisma / database client |
 | `ANTHROP_API_KEY` | Anthropic models via `@ai-sdk/anthropic` |
 | `OPENAI_API_KEY` | OpenAI models via `@ai-sdk/openai` |

@@ -55,7 +55,7 @@ Implementation: `packages/cli/src/lib/local-tools.ts:29`, contracts: `packages/s
 
 ### Streaming chat (client/server split)
 
-- CLI talks to Hono server over HTTP (`API_URL`, default `http://localhost:3000`) (`packages/cli/src/lib/config.ts`, `packages/cli/src/lib/api-client.ts:9`).
+- CLI talks to Hono server over HTTP (`API_URL`; defaults to `http://localhost:3000` in dev and the production server in the built CLI) (`packages/cli/src/lib/config.ts`, `packages/cli/src/lib/api-client.ts:9`).
 - `POST /chat` with `{ id, messages, mode, model }`, validated against `SUPPORTED_CHAT_MODELS` (`packages/server/src/routes/chat.ts:77`).
 - Streams via `streamText().toUIMessageStreamResponse()` with metadata `{ mode, model, durationMs, usage }` (`packages/server/src/routes/chat.ts`).
 - Finished messages persisted to `db.session` (`packages/server/src/routes/chat.ts`).
