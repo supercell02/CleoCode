@@ -29,6 +29,31 @@ Sources:
 
 There is no env override; change the table in `models.ts` to change prices. Re-check the sources when adding or bumping a model.
 
+## Bring-your-own-key model prices
+
+These are used for **display only**. Requests made with your own key are billed by that provider, never in CleoCode credits. The catalog is `BYOK_MODELS` in `packages/shared/src/byok-models.ts` and the lookup is `findChatModelPricing()` in `packages/shared/src/pricing.ts`. Prices are USD per 1M tokens, checked 2026-12-13:
+
+| Provider | Model id | Input | Output | Source |
+|---|---|---|---|---|
+| OpenAI, Anthropic | same ids as the platform table above | same | same | see above |
+| Google | `gemini-4-carbon` | 4.00 | 20.00 | https://aistudio.google.com/docs/pricing |
+| Google | `gemini-4-neon` | 3.00 | 15.00 | same |
+| Google | `gemini-4-hydrogen` | 1.50 | 7.50 | same |
+| Google | `gemini-3.8-flash` | 0.75 | 3.75 | same (rises to 1.50 / 7.50 on 2027-01-01) |
+| Google | `gemini-3.5-flash-lite` | 0.30 | 2.50 | same |
+| xAI | `grok-4.7` | 2.00 | 6.00 | https://docs.grok.com/developers/models |
+| Mistral | `mistral-large-latest` (Large 4) | 0.70 | 2.10 | https://docs.mistral.ai/inference/pricing |
+| Mistral | `mistral-small-latest` (Small 4) | 0.15 | 0.60 | same |
+| Groq | `openai/gpt-oss-120b` | 0.33 | 0.71 | https://console.groq.com/docs/models |
+| Groq | `openai/gpt-oss-20b` | 0.17 | 0.36 | same |
+| DeepSeek | `deepseek-flash` | 0.30 | 1.20 | https://api-docs.deepseek.com/quick_start/pricing (peak; off-peak is half) |
+| DeepSeek | `deepseek-v4-pro` | 1.32 | 3.96 | same |
+
+Some models show `cost n/a` but still count tokens:
+- **NVIDIA:** the hosted API runs on trial credits and has no per-token price.
+- **Custom model ids.**
+- **Any model that isn't in the catalog.**
+
 ## Formula
 
 `estimateCostUsd()` (`packages/shared/src/usage.ts`, shared by CLI and server):

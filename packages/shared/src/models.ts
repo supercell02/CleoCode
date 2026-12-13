@@ -87,14 +87,4 @@ export const RETIRED_CHAT_MODELS = [
     },
 ] as const satisfies readonly SupportedChatModelDefinition[];
 
-/** Pricing lookup for usage display/aggregation: supported, then retired models. */
-export function findChatModelPricing(
-    modelId: string,
-): { provider: SupportedProvider; pricing: ModelPricing } | undefined {
-    return (
-        findSupportedChatModel(modelId) ??
-        RETIRED_CHAT_MODELS.find((model) => model.id === modelId)
-    );
-}
-
 export const DEFAULT_CHAT_MODEL_ID: SupportedChatModelId = "gpt-5.4";
