@@ -127,7 +127,7 @@ For questions or suggestions, please open an issue.
 
 - Issues & feature requests: [GitHub Issues](https://github.com/supercell02/CleoCode/issues)
 - Discussions: Coming soon!
-- Contact maintainer: [your-email@domain.com] (update as needed)
+- Contact maintainer: [amar@fremn.com] (update as needed)
 
 ---
 
