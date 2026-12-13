@@ -29,6 +29,21 @@ async function render(streaming: boolean) {
     return screen;
 }
 
+test("thinking: no text, ever; a Thinking… indicator only while the model is thinking", async () => {
+    const thinking = [{ type: "step-start" }, { type: "reasoning", text: "secret plan", state: "streaming" }] as never[];
+    const { renderOnce, captureCharFrame, renderer } = await testRender(
+        <ThemeProvider>
+            <BotMessage parts={thinking} model="gpt-5.4" mode="BUILD" streaming />
+        </ThemeProvider>,
+        { width: 60, height: 8 },
+    );
+    await renderOnce();
+    const screen = captureCharFrame();
+    renderer.destroy();
+    expect(screen).toContain("Thinking…");
+    expect(screen).not.toContain("secret plan");
+});
+
 test("finished reply: thinking and tool calls are hidden, the answer stays", async () => {
     const screen = await render(false);
     expect(screen).toContain("Done.");
@@ -38,7 +53,8 @@ test("finished reply: thinking and tool calls are hidden, the answer stays", asy
 test("while streaming: thinking and tool calls render opencode-style, one line per tool", async () => {
     const screen = await render(true);
 
-    expect(screen).toContain("Thinking: I should look at the entry file first.");
+    expect(screen).not.toContain("I should look at the entry file first.");
+    expect(screen).not.toContain("Thinking…"); // the model moved on to tools and text
     expect(screen).toContain("→ Read src/index.ts");
     expect(screen).toContain('✱ Grep "TODO" in src (*.ts)');
     expect(screen).toContain("$ bun test…  Run tests");

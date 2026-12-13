@@ -1,13 +1,14 @@
 import { Mode,type ModeType } from "@CleoCode/shared";
 import type { Message } from "../../hooks/use-chat";
 import { useTheme } from "../../providers/theme";
-import { EmptyBorder } from "../border";
 import { TextAttributes } from "@opentui/core";
 import prettyMs from "pretty-ms";
 import type { LanguageModelUsage } from "ai";
 import { formatUsageTotal, getMessageUsage } from "../../lib/usage-format";
 import { useCatalogIndex } from "../../lib/catalog";
 import { summarizeToolCall } from "../../lib/tool-display";
+import { AnswerText } from "./answer-text";
+import { Spinner } from "../spinner";
 
 type ClientMessagePart = Message["parts"][number];
 type ToolPart = Extract<ClientMessagePart, { type: `tool-${string}` | "dynamic-tool" }>;
@@ -31,12 +32,32 @@ function isToolPart(part: ClientMessagePart): part is ToolPart {
  */
 function isVisible(part: ClientMessagePart, inProgress: boolean): boolean {
     if (part.type === "text") return part.text.trim().length > 0;
-    if (part.type === "reasoning") return inProgress && part.text.trim().length > 0;
+    // Thinking text is never shown; a "Thinking…" indicator stands in for it.
+    if (part.type === "reasoning") return false;
     return inProgress && isToolPart(part);
 }
 
+/** The model is thinking right now: its latest part is reasoning. */
+function isThinkingNow(parts: ClientMessagePart[], inProgress: boolean): boolean {
+    if (!inProgress) return false;
+    const last = parts.findLast((part) => part.type !== "step-start");
+    return last?.type === "reasoning";
+}
+
+function ThinkingIndicator({ mode }: { mode: ModeType }) {
+    const { colors } = useTheme();
+    return (
+        <box paddingX={3} width="100%" flexDirection="row" gap={1}>
+            <Spinner mode={mode} />
+            <text fg={colors.thinking} attributes={TextAttributes.DIM | TextAttributes.ITALIC}>
+                Thinking…
+            </text>
+        </box>
+    );
+}
+
 type PartGroup = {
-    kind: "text" | "reasoning" | "tool";
+    kind: "text" | "tool";
     parts: ClientMessagePart[];
     key: string;
 };
@@ -46,7 +67,7 @@ function groupConsecutiveParts(parts: ClientMessagePart[], inProgress: boolean):
     const groups: PartGroup[] = [];
     parts.forEach((part, i) => {
         if (!isVisible(part, inProgress)) return;
-        const kind: PartGroup["kind"] = isToolPart(part) ? "tool" : part.type === "reasoning" ? "reasoning" : "text";
+        const kind: PartGroup["kind"] = isToolPart(part) ? "tool" : "text";
         const last = groups[groups.length - 1];
         if (last && last.kind === kind) {
             last.parts.push(part);
@@ -83,25 +104,6 @@ export function BotMessage({
                     <box key={group.key} width="100%" paddingTop={i === 0 ? 0 : 1} >
                        
                             {group.parts.map((part,j) => {
-                               if (part.type === "reasoning" ) {
-                                return(
-                                        <box 
-                                        key={`reasoning-${j}`} 
-                                        border={["left"]} 
-                                        borderColor={colors.thinkingBorder}
-                                        customBorderChars={{
-                                            ...EmptyBorder,
-                                            vertical: "│"
-                                        }}
-                                        paddingX={2}
-                                        width="100%"
-                                        >
-                                            <text attributes={TextAttributes.DIM}>
-                                                <em fg={colors.thinking}>Thinking:</em> <em>{part.text.trim()}</em>
-                                            </text>
-                                        </box>
-                                    )
-                               }
                                if (isToolPart(part)) {
                                 const summary = summarizeToolCall(toolNameOf(part), "input" in part ? part.input : undefined);
                                 const running = part.state !== "output-available" && part.state !== "output-error";
@@ -126,7 +128,7 @@ export function BotMessage({
                                if(part.type === "text") {
                                  return (
                                     <box key={`text-${j}`} paddingX={3} width="100%">
-                                        <text>{part.text}</text>
+                                        <AnswerText content={part.text} streaming={streaming} />
                                     </box>
                                  )
                                }
@@ -135,6 +137,7 @@ export function BotMessage({
                             })}
                     </box>
                 ))}
+                {isThinkingNow(parts, streaming) ? <ThinkingIndicator mode={mode} /> : null}
                 <box paddingX={3} paddingY={1} gap={1} width="100%">
                     <box flexDirection="row" gap={2}>
                     <text 
