@@ -274,3 +274,29 @@ describe("findChatModelPricing", () => {
         expect(findChatModelPricing("not-a-model")).toBeUndefined();
     });
 });
+
+describe("maker prefix on gateway models (OpenRouter, Vercel)", () => {
+    test("labels get the maker; known names, then title case", async () => {
+        const { labelWithMaker, makerName } = await import("./byok-models");
+        expect(labelWithMaker("openrouter", "anthropic/claude-sonnet-5.5", "Claude Sonnet 5.5")).toBe(
+            "Anthropic: Claude Sonnet 5.5",
+        );
+        expect(labelWithMaker("openrouter", "~anthropic/claude-sonnet-latest", "Claude Sonnet Latest")).toBe(
+            "Anthropic: Claude Sonnet Latest",
+        );
+        expect(labelWithMaker("vercel", "x-ai/grok-4.7", "Grok 4.7")).toBe("xAI: Grok 4.7");
+        expect(makerName("aion-labs")).toBe("Aion Labs");
+        expect(makerName("moonshotai")).toBe("Moonshot AI");
+    });
+
+    test("no double prefix; other providers untouched", async () => {
+        const { labelWithMaker } = await import("./byok-models");
+        expect(labelWithMaker("openrouter", "qwen/qwen3-coder", "Qwen: Qwen3 Coder")).toBe("Qwen: Qwen3 Coder");
+        expect(labelWithMaker("nvidia", "moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro")).toBe("Kimi K3.1 Pro");
+        expect(labelWithMaker("openrouter", "no-slash-model", "Some Model")).toBe("Some Model");
+    });
+
+    test("featured overlay and catalog-only models are labelled the same way", () => {
+        expect(resolveByokModel("openrouter:anthropic/claude-sonnet-5.5")?.label).toBe("Anthropic: Claude Sonnet 5.5");
+    });
+});

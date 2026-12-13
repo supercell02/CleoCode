@@ -292,77 +292,77 @@ const CURATED: ByokModelDefinition[] = [
     {
         provider: "openrouter",
         modelId: "anthropic/claude-sonnet-5.5",
-        label: "Anthropic: Claude Sonnet 5.5",
+        label: "Claude Sonnet 5.5",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "anthropic/claude-opus-5.5",
-        label: "Anthropic: Claude Opus 5.5",
+        label: "Claude Opus 5.5",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "openai/gpt-5.4",
-        label: "OpenAI: GPT-5.4",
+        label: "GPT-5.4",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "openai/gpt-6-luna",
-        label: "OpenAI: GPT-6 Luna",
+        label: "GPT-6 Luna",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "google/gemini-4-carbon",
-        label: "Google: Gemini 4 Carbon",
+        label: "Gemini 4 Carbon",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "x-ai/grok-4.7",
-        label: "xAI: Grok 4.7",
+        label: "Grok 4.7",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "deepseek/deepseek-v4.1-flash",
-        label: "DeepSeek: DeepSeek V4.1 Flash",
+        label: "DeepSeek V4.1 Flash",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "moonshotai/kimi-k3",
-        label: "MoonshotAI: Kimi K3",
+        label: "Kimi K3",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "z-ai/glm-5",
-        label: "Z.ai: GLM-5",
+        label: "GLM-5",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "qwen/qwen3-coder",
-        label: "Qwen: Qwen3 Coder 480B A35B",
+        label: "Qwen3 Coder 480B A35B",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
     {
         provider: "openrouter",
         modelId: "openai/gpt-oss-120b",
-        label: "OpenAI: GPT OSS 120B",
+        label: "GPT OSS 120B",
         supportsTools: true,
         verifiedAt: VERIFIED,
     },
@@ -489,6 +489,79 @@ function positivePricing(model: CatalogModel): ModelPricing | undefined {
     return { inputUsdPerMillionTokens: cost.input, outputUsdPerMillionTokens: cost.output };
 }
 
+// ---- maker prefix on gateways -------------------------------------------------
+
+/**
+ * Gateways that resell many labs' models under `maker/model` ids. Their
+ * catalog names lack the maker ("Claude Sonnet 5.5"), so the label gets it:
+ * "Anthropic: Claude Sonnet 5.5" (OpenRouter's own style).
+ */
+export const MAKER_PREFIXED_PROVIDERS: ReadonlySet<string> = new Set(["openrouter", "vercel"]);
+
+/** Display names for maker slugs; anything else is title-cased. */
+const MAKER_NAMES: Readonly<Record<string, string>> = {
+    ai21: "AI21",
+    "aion-labs": "Aion Labs",
+    alibaba: "Alibaba",
+    amazon: "Amazon",
+    anthropic: "Anthropic",
+    baidu: "Baidu",
+    bytedance: "ByteDance",
+    "bytedance-seed": "ByteDance Seed",
+    cohere: "Cohere",
+    deepseek: "DeepSeek",
+    google: "Google",
+    "ibm-granite": "IBM Granite",
+    inclusionai: "inclusionAI",
+    "inference-net": "Inference.net",
+    liquid: "Liquid AI",
+    meta: "Meta",
+    "meta-llama": "Meta Llama",
+    minimax: "MiniMax",
+    mistral: "Mistral",
+    mistralai: "Mistral",
+    moonshotai: "Moonshot AI",
+    nousresearch: "Nous Research",
+    nvidia: "NVIDIA",
+    openai: "OpenAI",
+    openrouter: "OpenRouter",
+    perplexity: "Perplexity",
+    qwen: "Qwen",
+    rekaai: "Reka",
+    spacexai: "SpaceX AI",
+    stepfun: "StepFun",
+    tencent: "Tencent",
+    thinkingmachines: "Thinking Machines",
+    tngtech: "TNG",
+    upstage: "Upstage",
+    "x-ai": "xAI",
+    xai: "xAI",
+    xiaomi: "Xiaomi",
+    "z-ai": "Z.ai",
+    zai: "Z.ai",
+};
+
+/** `anthropic` → "Anthropic", `aion-labs` → "Aion Labs". */
+export function makerName(slug: string): string {
+    const known = MAKER_NAMES[slug.toLowerCase()];
+    if (known) return known;
+    return slug
+        .split(/[-_]+/)
+        .filter(Boolean)
+        .map((word) => word.charAt(0).toUpperCase() + word.slice(1))
+        .join(" ");
+}
+
+/** Label with the maker in front, for gateway providers; unchanged otherwise. */
+export function labelWithMaker(provider: string, modelId: string, label: string): string {
+    if (!MAKER_PREFIXED_PROVIDERS.has(provider)) return label;
+    const slash = modelId.indexOf("/");
+    if (slash <= 0) return label;
+    const maker = makerName(modelId.slice(0, slash).replace(/^~/, ""));
+    if (!maker || label.toLowerCase().startsWith(`${maker.toLowerCase()}:`)) return label;
+    return `${maker}: ${label}`;
+}
+
 function fromCatalog(
     provider: string,
     model: CatalogModel,
@@ -513,12 +586,13 @@ function fromCatalog(
         vision: model.vision,
         status: model.status,
     };
+    resolved.label = labelWithMaker(provider, model.id, resolved.label);
     if (!overlay) return resolved;
 
     // Overlay wins wherever it says something.
     return {
         ...resolved,
-        label: overlay.label,
+        label: labelWithMaker(provider, model.id, overlay.label),
         supportsTools: overlay.supportsTools,
         pricing: overlay.pricing ?? resolved.pricing,
         reasoningEfforts: overlay.reasoningEfforts ?? resolved.reasoningEfforts,
@@ -535,7 +609,7 @@ function fromOverlay(overlay: ByokModel): ResolvedByokModel {
         id: overlay.id,
         provider: overlay.provider,
         modelId: overlay.modelId,
-        label: overlay.label,
+        label: labelWithMaker(overlay.provider, overlay.modelId, overlay.label),
         source: "curated",
         featured: true,
         custom: false,
