@@ -6,6 +6,7 @@ import { TextAttributes } from "@opentui/core";
 import prettyMs from "pretty-ms";
 import type { LanguageModelUsage } from "ai";
 import { formatUsageTotal, getMessageUsage } from "../../lib/usage-format";
+import { useCatalogIndex } from "../../lib/catalog";
 
 type ClientMessagePart = Message["parts"][number];
 type ToolPart = Extract<ClientMessagePart, { type: `tool-${string}` | "dynamic-tool" }>;
@@ -66,7 +67,8 @@ export function BotMessage({
     streaming=false,
  }: Props) {
     const { colors } = useTheme();
-    const messageUsage = streaming ? null : getMessageUsage(model, usage);
+    const catalog = useCatalogIndex();
+    const messageUsage = streaming ? null : getMessageUsage(model, usage, catalog);
     
     
     return (

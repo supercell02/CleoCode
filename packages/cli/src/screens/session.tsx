@@ -3,7 +3,7 @@ import { useParams, useLocation, useNavigate } from "react-router";
 import { z } from "zod";
 import type { InferResponseType } from "hono/client";
 import { useKeyboard } from "@opentui/react";
-import { type ModeType, type SupportedChatModelId} from "@CleoCode/shared";
+import { type ModeType } from "@CleoCode/shared";
 import { SessionShell } from "../components/session-shell";
 import { UserMessage, BotMessage , ErrorMessage} from "../components/messages";
 import { useToast } from "../providers/toast";
@@ -15,6 +15,9 @@ import { getErrorMessage } from "../lib/http-errors";
 import { useKeyboardLayer } from "../providers/keyboard-layer";
 import { SESSION_COST_WARNING_USD } from "../lib/config";
 import { formatUsd } from "../lib/usage-format";
+import { parseByokError } from "../lib/model-selection";
+import { setKeyStatus } from "../lib/key-store";
+import { parseQualifiedModelId } from "@CleoCode/shared";
 
 type SessionData = InferResponseType<(typeof apiClient.sessions)[":id"]["$get"], 200>;
 
@@ -24,7 +27,7 @@ const sessionLocationSchema = z.object({
     .object({
       message: z.string(),
       mode: z.custom<ModeType>(),
-      model: z.custom<SupportedChatModelId>(),
+      model: z.string(),
     })
     .optional(),
 });
@@ -59,7 +62,7 @@ function SessionChat({
   initialPrompt?: {
     message: string;
     mode: ModeType;
-    model: SupportedChatModelId;
+    model: string;
   };
 session: SessionData }) {
   const [initialMessages] = useState(() => session.messages as unknown as Message[]);
@@ -97,6 +100,20 @@ session: SessionData }) {
     }
   }, [error, toast]);
 
+  // BYOK errors (`[byok_code] …` in the stream, or 422 before it): show the
+  // provider's message with the /keys hint; mark a rejected key in /keys.
+  // These never log the user out of CleoCode.
+  const byokError = parseByokError(error);
+  useEffect(() => {
+    if (!byokError) return;
+    toast.show({ variant: "error", duration: 8000, message: byokError.message });
+    if (byokError.code === "byok_invalid_key") {
+      const failedModel = messages.findLast((m) => m.metadata?.model)?.metadata?.model ?? model;
+      const provider = parseQualifiedModelId(failedModel)?.provider;
+      if (provider) setKeyStatus(provider, "invalid");
+    }
+  }, [byokError?.code, byokError?.message]);
+
   useEffect(() => {
     return () => {
       void abort();
@@ -130,7 +147,7 @@ session: SessionData }) {
       {messages.map((msg) => (
         <ChatMessage key={msg.id} msg={msg} />
       ))}
-      {error && <ErrorMessage message={error.message} />}
+      {error && <ErrorMessage message={byokError?.message ?? error.message} />}
     </SessionShell>
   )
 }

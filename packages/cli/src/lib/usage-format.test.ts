@@ -46,3 +46,24 @@ describe("getMessageUsage", () => {
         expect(getMessageUsage("not-a-model", usage(1, 1))).toBeNull();
     });
 });
+
+describe("BYOK cost display (Phase 5.2)", () => {
+    test("some tokens unpriced → '$x + n/a'", () => {
+        expect(formatUsageTotal({ totalTokens: 12_400, costUsd: 0.042, unpricedTokens: 500 })).toBe("12.4k tok ($0.0420 + n/a)");
+    });
+
+    test("all unpriced → 'cost n/a'", () => {
+        expect(formatUsageTotal({ totalTokens: 1200, costUsd: 0, unpricedTokens: 1200 })).toBe("1.2k tok (cost n/a)");
+    });
+
+    test("no unpriced tokens → unchanged", () => {
+        expect(formatUsageTotal({ totalTokens: 1200, costUsd: 0.01 })).toBe("1.2k tok ($0.0100)");
+    });
+
+    test("message footer for an unpriced BYOK model shows tokens with cost n/a", () => {
+        const usage = getMessageUsage("nvidia:some/custom-model", { inputTokens: 300, outputTokens: 200 } as never);
+        expect(usage).toEqual({ inputTokens: 300, outputTokens: 200, totalTokens: 500, costUsd: 0, unpricedTokens: 500 });
+        expect(formatUsageTotal(usage)).toBe("500 tok (cost n/a)");
+        expect(getMessageUsage("gpt-99", { inputTokens: 1, outputTokens: 1 } as never)).toBeNull();
+    });
+});

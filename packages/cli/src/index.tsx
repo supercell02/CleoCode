@@ -5,6 +5,7 @@ import { RootLayout } from "./layouts/root-layout";
 import { Home } from "./screens/home";
 import { NewSession } from "./screens/new-session";
 import { Session } from "./screens/session";
+import { refreshCatalog } from "./lib/catalog";
 
 function AppErrorBoundary() {
   const error = useRouteError();
@@ -40,6 +41,9 @@ const router = createMemoryRouter([
 function App() {
   return <RouterProvider router={router} />
 }
+
+// Revalidate the cached model catalog in the background (no-op when logged out).
+void refreshCatalog();
 
 const renderer = await createCliRenderer({
   targetFps: 60,

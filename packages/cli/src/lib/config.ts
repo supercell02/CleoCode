@@ -2,7 +2,21 @@ import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 
-export const DEFAULT_API_URL = "http://localhost:3000";
+/** Server used when running from source (`bun run dev:cli`). */
+export const DEV_API_URL = "http://localhost:3000";
+
+/** Server used by the production bundle (`bun run build:cli`). */
+export const PROD_API_URL = "https://cleocodeserver-production.up.railway.app";
+
+/**
+ * True only in the bundle built by `bun run build:cli`, which inlines
+ * `process.env.NODE_ENV` as "production" at build time (see the cli build script).
+ */
+export function isProductionBuild(): boolean {
+  return process.env.NODE_ENV === "production";
+}
+
+export const DEFAULT_API_URL = isProductionBuild() ? PROD_API_URL : DEV_API_URL;
 
 /** Toast once when the running session cost crosses this many USD. */
 export const SESSION_COST_WARNING_USD = 0.5;
@@ -72,7 +86,8 @@ export function getApiOrigin(value: string): string {
 /**
  * Resolve the API URL from trusted sources only.
  * Precedence: explicit process env (includes repo install .env loaded by the
- * launcher) > user-level ~/.cleocode/config.json > default.
+ * launcher) > user-level ~/.cleocode/config.json > default (localhost:3000 in
+ * dev, PROD_API_URL in the production build).
  * Launch-directory `.env` files are never consulted here.
  */
 export function resolveApiUrl(): string {
@@ -88,4 +103,20 @@ export function resolveApiUrl(): string {
 /** Origin bound to saved credentials for the current configuration. */
 export function resolveApiOrigin(): string {
   return getApiOrigin(resolveApiUrl());
+}
+
+/**
+ * BYOK Phase 6.3 (F-08): provider keys travel in a request header, so they
+ * are only sent over HTTPS. Plain http is allowed for this machine only
+ * (dev server on localhost:3000).
+ */
+export function isSecureApiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:") return true;
+    if (parsed.protocol !== "http:") return false;
+    return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsed.hostname);
+  } catch {
+    return false;
+  }
 }

@@ -8,6 +8,7 @@ import { db } from "@CleoCode/database";
 import type { AuthenticatedEnv } from '../middleware/require-auth';
 import { requireCreditsBalance } from '../middleware/require-credits-balance';
 import { getSessionUsage, type UsageMessageLike } from '../lib/credits';
+import { getCatalogIndex } from '../lib/catalog';
 
 function toUsageMessages(messages: unknown): UsageMessageLike[] {
     if (!Array.isArray(messages)) return [];
@@ -86,7 +87,7 @@ const app = new Hono<AuthenticatedEnv>()
 
         // Totals only: the per-message breakdown is served by `GET /:id`.
         const withTotals = sessions.map(({ messages, ...rest }) => {
-            const { perMessage: _perMessage, ...usage } = getSessionUsage(toUsageMessages(messages));
+            const { perMessage: _perMessage, ...usage } = getSessionUsage(toUsageMessages(messages), getCatalogIndex());
             return { ...rest, usage };
         });
 
@@ -122,7 +123,7 @@ const app = new Hono<AuthenticatedEnv>()
                 sessionid: session.id,
                 userId: userId,
             });
-        const usage = getSessionUsage(toUsageMessages(session.messages));
+        const usage = getSessionUsage(toUsageMessages(session.messages), getCatalogIndex());
         return c.json({ ...session, usage });
     })
     .post("/", requireCreditsBalance, createSessionValidator, async (c) => {

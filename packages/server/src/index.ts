@@ -7,6 +7,9 @@ import { requireAuth } from './middleware/require-auth';
 import chat from './routes/chat';
 import auth from './routes/auth';
 import billing from './routes/billing';
+import models from './routes/models';
+import { startCatalogRefresh } from './lib/catalog';
+import { SENTRY_PRIVACY_OPTIONS } from './lib/sentry-scrub';
 
 
 const app = new Hono();
@@ -16,7 +19,8 @@ app.use(
     dsn: "https://93d3802af068af465c12df795065b261@o4512044691030016.ingest.de.sentry.io/4512044709052496",
     tracesSampleRate: 1.0,
     enableLogs: true,
-    sendDefaultPii: true,
+    // No PII by default; keys and tokens scrubbed from every event, span, log, breadcrumb.
+    ...SENTRY_PRIVACY_OPTIONS,
   }),
 );
 
@@ -71,14 +75,18 @@ app.use("/sessions/*",requireAuth);
 app.use("/chat/*",requireAuth);
 app.use("/billing/checkout",requireAuth);
 app.use("/billing/portal",requireAuth);
+app.use("/models/*",requireAuth);
 
 const routes = app
   .route('/auth', auth)
   .route('/billing', billing)
   .route('/sessions', sessions)
   .route('/chat',chat)
+  .route('/models', models)
   
 
 export type AppType = typeof routes;
+
+startCatalogRefresh();
 
 export default {port: 3000, fetch: app.fetch, idleTimeout: 255};

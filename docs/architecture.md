@@ -36,12 +36,26 @@ CleoCode/
 
 ## Request flow
 
-1. CLI `use-chat` → `apiClient.chat.$post({ id, messages, mode, model })`
-2. `requireAuth` → `requireCreditsBalance` → zod validator
-3. `resolveChatModel(model)` picks `anthropic()` or `openai()` + providerOptions
+1. CLI `use-chat` → `prepareChatRequest` → `POST /chat { id, messages, mode, model }`. For a BYOK model (`provider:modelId`) it reads that provider's key from the OS keychain and adds `x-cleocode-provider-credential: base64(JSON {provider, apiKey, region?, resourceName?})`, only over HTTPS (localhost exempt).
+2. `requireAuth` → zod validator (model is a CleoCode model or a known/custom BYOK id). Then:
+   - CleoCode model: `checkCreditsBalance` (402 when empty).
+   - BYOK model: per-user rate limit (429 `byok_rate_limited`), decode + validate the credential (422 `byok_*`; never 401/402).
+3. Resolve the model:
+   - CleoCode: `resolveChatModel(model)` picks `anthropic()`, `openai()`, `xai()` or `google()` + providerOptions with the server's keys.
+   - BYOK: `resolveByokChatModel` (`lib/byok.ts`) builds a per-request provider from the catalog entry (package allowlist, validated base URL, templated fields), always with the user's explicit key, `redirect: "error"`. Tools are omitted when the model lacks tool calling.
 4. `streamText({ model, system: buildSystemPrompt({mode}), messages, tools: getToolContracts(mode) })`
 5. Stream response with metadata `{ mode, model, durationMs, usage }` (`usage: LanguageModelUsage` from `onFinish totalUsage`)
-6. On finish: update `session.messages`, `calculateCreditsForUsage()` → `{ credits, costUsd, inputTokens, outputTokens }`, `ingestAiUsage()` to Polar. Session totals via `getSessionUsage(messages)` on `GET /sessions/:id` (+ `?withUsage=true` for list); see `docs/cost-estimation.md`.
+6. On finish: update `session.messages` (never the key). CleoCode models only: `calculateCreditsForUsage()` → `{ credits, costUsd, inputTokens, outputTokens }`, `ingestAiUsage()` to Polar. Session totals via `getSessionUsage(messages)` on `GET /sessions/:id` (+ `?withUsage=true` for list); see `docs/cost-estimation.md`.
+
+7. Errors: BYOK provider errors are mapped to `[byok_code] message` with the key redacted (`lib/byok-errors.ts`); Sentry runs with `sendDefaultPii: false` and a scrubber on every event, span, log and breadcrumb (`lib/sentry-scrub.ts`).
+
+## BYOK layer
+
+- `packages/shared/src/catalog.ts`: models.dev normalizer + URL/package safety rules; `providers.ts` / `byok-models.ts`: curated overlay; `usage-summary.ts`: credits vs BYOK totals.
+- `packages/server/src/lib/catalog.ts`: snapshot + 6-hourly refresh, `GET /models/catalog`.
+- `packages/server/src/lib/byok.ts`: per-request provider factory; `rate-limit.ts`: BYOK limiter.
+- `packages/cli/src/lib/key-store.ts` (`Bun.secrets` + `keys.json` index), `key-check.ts`, `catalog.ts` (cache), `model-selection.ts`; dialogs `/keys`, `/models`.
+- Guide: `docs/byok.md`.
 
 ## Model-agnostic layer
 

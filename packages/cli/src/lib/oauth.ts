@@ -1,4 +1,5 @@
 import open from "open";
+import { refreshCatalog } from "./catalog";
 import { saveAuth } from "./auth";
 import { getApiOrigin, resolveApiUrl } from "./config";
 
@@ -127,6 +128,7 @@ export async function performLogin() {
           const tokenData = (await tokenRes.json()) as { access_token: string };
           settled = true;
           saveAuth({ token: tokenData.access_token, apiUrl, apiOrigin });
+          void refreshCatalog(apiUrl);
           resolve({ token: tokenData.access_token });
           setTimeout(() => server.stop(), 500);
           return new Response("Authentication successful. You can close this tab.");

@@ -10,6 +10,8 @@ import { getErrorMessage } from "../../lib/http-errors";
 import { openBillingPortal } from "../../lib/upgrade";
 import { SESSION_COST_WARNING_USD, USAGE_HISTORY_LIMIT } from "../../lib/config";
 import { formatTokens, formatUsageTotal, formatUsd, type UsageTotals } from "../../lib/usage-format";
+import { useCatalogIndex } from "../../lib/catalog";
+import { providerLabel } from "../../lib/model-selection";
 import { DialogSearchList } from "../../providers/dialog/dialog-search-list";
 
 type SessionSummary = {
@@ -72,14 +74,27 @@ export const UsageDialogContent = ({ currentUsage }: UsageDialogContentProps) =>
         };
     }, [show]);
 
-    const historyTotal = useMemo<UsageTotals>(() => {
+    const historyTotal = useMemo(() => {
         let totalTokens = 0;
         let costUsd = 0;
+        let unpricedTokens = 0;
+        const byok = { totalTokens: 0, costUsd: 0, unpricedTokens: 0 };
         for (const s of sessions) {
             totalTokens += s.usage.totalTokens;
             costUsd += s.usage.costUsd;
+            unpricedTokens += s.usage.unpricedTokens ?? 0;
+            const b = s.usage.billing?.byok;
+            if (b) {
+                byok.totalTokens += b.totalTokens;
+                byok.costUsd += b.costUsd;
+                byok.unpricedTokens += b.unpricedTokens;
+            }
         }
-        return { totalTokens, costUsd: Math.round(costUsd * 10000) / 10000 };
+        const round = (value: number) => Math.round(value * 10000) / 10000;
+        return {
+            all: { totalTokens, costUsd: round(costUsd), unpricedTokens } satisfies UsageTotals,
+            byok: { ...byok, costUsd: round(byok.costUsd) } satisfies UsageTotals,
+        };
     }, [sessions]);
 
     const items = useMemo<UsageItem[]>(
@@ -123,15 +138,21 @@ export const UsageDialogContent = ({ currentUsage }: UsageDialogContentProps) =>
                             {`in ${formatTokens(currentUsage.inputTokens ?? 0)} / out ${formatTokens(currentUsage.outputTokens ?? 0)}`}
                         </text>
                     </box>
-                ) : (
+                ) : null}
+                {currentUsage ? <BillingSplit usage={currentUsage} /> : (
                     <text attributes={TextAttributes.DIM}>No active session.</text>
                 )}
                 <box flexDirection="row" gap={1}>
                     <text>{`Last ${sessions.length} sessions:`}</text>
-                    <text>{loading ? "loading..." : formatUsageTotal(historyTotal)}</text>
+                    <text>{loading ? "loading..." : formatUsageTotal(historyTotal.all)}</text>
+                    {!loading && historyTotal.byok.totalTokens > 0 ? (
+                        <text attributes={TextAttributes.DIM}>
+                            {`· your providers: ${formatUsageTotal(historyTotal.byok)}`}
+                        </text>
+                    ) : null}
                 </box>
                 <text attributes={TextAttributes.DIM}>
-                    {`Estimates from list prices; warns above ${formatUsd(SESSION_COST_WARNING_USD)} per session.`}
+                    {`Estimates from list prices; warns above ${formatUsd(SESSION_COST_WARNING_USD)} per session. Only CleoCode models use credits.`}
                 </text>
             </box>
             <DialogSearchList
@@ -170,3 +191,31 @@ export const UsageDialogContent = ({ currentUsage }: UsageDialogContentProps) =>
         </box>
     );
 };
+
+/**
+ * "CleoCode credits" vs "Billed by your providers" (BYOK Phase 5.3), with a
+ * line per provider. Hidden when the session used no BYOK model.
+ */
+function BillingSplit({ usage }: { usage: UsageTotals }) {
+    const catalog = useCatalogIndex();
+    const billing = usage.billing;
+    if (!billing || billing.byok.totalTokens === 0) return null;
+    return (
+        <box flexDirection="column" paddingLeft={2}>
+            <box flexDirection="row" gap={1}>
+                <text attributes={TextAttributes.DIM}>CleoCode credits:</text>
+                <text>{formatUsageTotal(billing.credits)}</text>
+            </box>
+            <box flexDirection="row" gap={1}>
+                <text attributes={TextAttributes.DIM}>Billed by your providers:</text>
+                <text>{formatUsageTotal(billing.byok)}</text>
+            </box>
+            {billing.byok.byProvider.map((provider) => (
+                <box key={provider.provider} flexDirection="row" gap={1} paddingLeft={2}>
+                    <text attributes={TextAttributes.DIM}>{`${providerLabel(provider.provider, catalog)}:`}</text>
+                    <text attributes={TextAttributes.DIM}>{formatUsageTotal(provider)}</text>
+                </box>
+            ))}
+        </box>
+    );
+}

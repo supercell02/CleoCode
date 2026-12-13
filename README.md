@@ -21,6 +21,8 @@ Empowering developers and teams with:
   Streamlined Bun-powered setup for fast workspace onboarding.
 - **Token usage and cost estimates**  
   Per-message and running session totals in tokens and USD, plus `/usage` history (see `docs/cost-estimation.md`).
+- **Bring your own key**  
+  Use your own key for OpenAI, Anthropic, Google, NVIDIA and ~300 more providers (models.dev catalog). Add keys with `/keys`, pick models with `/models`; your provider bills you, no CleoCode credits used (see `docs/byok.md`).
 
 ---
 
@@ -98,6 +100,7 @@ CleoCode/
 ## Security & Privacy
 
 - User credentials and config are only stored locally and never shared without explicit user action.
+- Provider API keys (BYOK) live in your OS keychain. They are sent only with requests for that provider's models, only over HTTPS, and the server never stores or logs them (see `docs/byok.md#security`).
 
 ---
 
@@ -124,8 +127,8 @@ For questions or suggestions, please open an issue.
 
 ## Coming Soon
 
-- Multi-model LLM integration with flexible authentication
-- Bring Your Own Key (BYOK) provider support
+- Browser-login access (ChatGPT / Claude subscriptions)
+- Local models (Ollama, LM Studio)
 
 For details and early plans, see `docs/features.md` or open an issue.
 

@@ -16,6 +16,13 @@ Verified against the official pricing pages on 2026-12-13 (standard tier, all ma
 | `gpt-5.4` (default) | openai | 2.50 | 15.00 | 0.25 | Active |
 | `gpt-5.4-mini` | openai | 0.75 | 4.50 | 0.075 | Active |
 | `gpt-6-luna` | openai | 0.10 | 0.50 | 0.01 | Active (replaced `gpt-5.4-nano`) |
+| `grok-4.7` | xai | 2.00 | 6.00 | 0.50 | Active (docs.x.ai/docs/models) |
+| `gemini-4-carbon` | google | 4.00 | 20.00 | 0.20 | Active (ai.google.dev pricing, paid tier; output includes thinking) |
+| `gemini-4-hydrogen` | google | 1.50 | 7.50 | 0.075 | Active (same source) |
+
+Free models (`free: true`, e.g. `nvidia/nemotron-3.5-super-vl-120b-a12b`) are priced at $0: no credits are checked or charged, and usage shows $0.00.
+
+Not offered as a CleoCode model: `gemini-3.8-flash`, whose list price doubles on 2027-01-01 ($0.75/$3.75 → $1.50/$7.50). Billing at today's price would under-charge from that date.
 
 Retired models (`RETIRED_CHAT_MODELS` in `models.ts`) can't be selected or billed. Saved sessions still reference them, so usage totals keep using their last price:
 
@@ -28,6 +35,41 @@ Sources:
 - OpenAI: https://developers.openai.com/api/docs/pricing, per-model pages (`/api/docs/models/<id>`), deprecations at https://developers.openai.com/api/docs/deprecations
 
 There is no env override; change the table in `models.ts` to change prices. Re-check the sources when adding or bumping a model.
+
+## Bring-your-own-key model prices
+
+These are used for **display only**. Requests made with your own key are billed by that provider, never in CleoCode credits. The catalog is `BYOK_MODELS` in `packages/shared/src/byok-models.ts` and the lookup is `findChatModelPricing()` in `packages/shared/src/pricing.ts`. Prices are USD per 1M tokens, checked 2026-12-13:
+
+| Provider | Model id | Input | Output | Source |
+|---|---|---|---|---|
+| OpenAI, Anthropic | same ids as the platform table above | same | same | see above |
+| Google | `gemini-4-carbon` | 4.00 | 20.00 | https://aistudio.google.com/docs/pricing |
+| Google | `gemini-4-neon` | 3.00 | 15.00 | same |
+| Google | `gemini-4-hydrogen` | 1.50 | 7.50 | same |
+| Google | `gemini-3.8-flash` | 0.75 | 3.75 | same (rises to 1.50 / 7.50 on 2027-01-01) |
+| Google | `gemini-3.5-flash-lite` | 0.30 | 2.50 | same |
+| xAI | `grok-4.7` | 2.00 | 6.00 | https://docs.grok.com/developers/models |
+| Mistral | `mistral-large-latest` (Large 4) | 0.70 | 2.10 | https://docs.mistral.ai/inference/pricing |
+| Mistral | `mistral-small-latest` (Small 4) | 0.15 | 0.60 | same |
+| Groq | `openai/gpt-oss-120b` | 0.33 | 0.71 | https://console.groq.com/docs/models |
+| Groq | `openai/gpt-oss-20b` | 0.17 | 0.36 | same |
+| DeepSeek | `deepseek-flash` | 0.30 | 1.20 | https://api-docs.deepseek.com/quick_start/pricing (peak; off-peak is half) |
+| DeepSeek | `deepseek-v4-pro` | 1.32 | 3.96 | same |
+
+Some models show `cost n/a` but still count tokens:
+- **NVIDIA:** the hosted API runs on trial credits and has no per-token price.
+- **Custom model ids.**
+- **Any model that isn't in the catalog.**
+
+## Credits vs your own keys
+
+Totals are split by who bills them (`summarizeUsage` in `packages/shared/src/usage-summary.ts`, used by both the server and the CLI):
+
+- **CleoCode credits**: platform models. Only these turn into credits.
+- **Billed by your providers**: models used with your own key (`provider:model`). The dollar figure is an estimate from the catalog price; your provider bills you directly.
+- **Unpriced tokens**: models with no known price (custom model ids, NVIDIA trial credits). The tokens are counted; the cost shows as `n/a`, for example `12.4k tok ($0.0420 + n/a)` or `500 tok (cost n/a)`.
+
+`/usage` shows the split, with a line per provider, whenever a session used your own keys. Messages saved before this change have no `billing` field; it is inferred from the model id (a `provider:` prefix means your key).
 
 ## Formula
 
