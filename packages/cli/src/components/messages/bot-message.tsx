@@ -4,6 +4,8 @@ import { useTheme } from "../../providers/theme";
 import { EmptyBorder } from "../border";
 import { TextAttributes } from "@opentui/core";
 import prettyMs from "pretty-ms";
+import type { LanguageModelUsage } from "ai";
+import { formatUsageTotal, getMessageUsage } from "../../lib/usage-format";
 
 type ClientMessagePart = Message["parts"][number];
 type ToolPart = Extract<ClientMessagePart, { type: `tool-${string}` | "dynamic-tool" }>;
@@ -13,6 +15,7 @@ type Props ={
     model: string;
     mode: ModeType;
     durationMs?: number;
+    usage?: LanguageModelUsage;
     streaming?: boolean;
 };
 
@@ -59,9 +62,11 @@ export function BotMessage({
     model, 
     mode,
     durationMs,
+    usage,
     streaming=false,
  }: Props) {
     const { colors } = useTheme();
+    const messageUsage = streaming ? null : getMessageUsage(model, usage);
     
     
     return (
@@ -151,6 +156,14 @@ export function BotMessage({
                             <text attributes={ TextAttributes.DIM } fg={colors.dimSeparator}>›</text>
                             <text attributes={ TextAttributes.DIM }> 
                                 {prettyMs(durationMs)}
+                                </text>
+                            </>
+                        )}
+                        {messageUsage && (
+                            <>
+                            <text attributes={ TextAttributes.DIM } fg={colors.dimSeparator}>›</text>
+                            <text attributes={ TextAttributes.DIM }>
+                                {formatUsageTotal(messageUsage)}
                                 </text>
                             </>
                         )}

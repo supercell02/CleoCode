@@ -49,7 +49,7 @@ const OPENAI_PROVIDER_OPTIONS: Partial<
       reasoningSummary: "detailed",
     },
   },
-  "gpt-5.4-nano": {
+  "gpt-6-luna": {
     openai: {
       reasoningEffort: "low",
       reasoningSummary: "detailed",
@@ -92,7 +92,7 @@ function resolveSupportedChatModel(model: SupportedChatModel): ResolvedModel {
 }
 
 export function isSupportedChatModel(modelId: string): modelId is SupportedChatModelId {
-    return findSupportedChatModel(modelId) !== null;   
+    return findSupportedChatModel(modelId) != null;   
 }
 
 export function resolveChatModel(modelId: string): ResolvedModel {

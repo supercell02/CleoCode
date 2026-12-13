@@ -4,6 +4,12 @@ import { join } from "node:path";
 
 export const DEFAULT_API_URL = "http://localhost:3000";
 
+/** Toast once when the running session cost crosses this many USD. */
+export const SESSION_COST_WARNING_USD = 0.5;
+
+/** Number of recent sessions shown in the `/usage` dialog. */
+export const USAGE_HISTORY_LIMIT = 20;
+
 const CONFIG_DIR = join(homedir(), ".cleocode");
 const CONFIG_FILE = join(CONFIG_DIR, "config.json");
 

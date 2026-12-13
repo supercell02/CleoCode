@@ -7,6 +7,29 @@ import { db } from "@CleoCode/database";
 
 import type { AuthenticatedEnv } from '../middleware/require-auth';
 import { requireCreditsBalance } from '../middleware/require-credits-balance';
+import { getSessionUsage, type UsageMessageLike } from '../lib/credits';
+
+function toUsageMessages(messages: unknown): UsageMessageLike[] {
+    if (!Array.isArray(messages)) return [];
+    return messages as unknown as UsageMessageLike[];
+}
+
+// `withUsage=true` scans each session's messages JSON, so it is opt-in and
+// paged (default 20, max 100). Without it, `limit` is optional and the list is
+// unbounded as before.
+const DEFAULT_USAGE_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+const listSessionsQuerySchema = z.object({
+    withUsage: z.enum(["true", "false"]).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+});
+
+const listSessionsValidator = zValidator("query", listSessionsQuerySchema, (result, c) => {
+    if (!result.success) {
+        return c.json({ error: "Invalid query parameters" }, 400);
+    }
+});
 
 const createSessionSchema = z.object({
     title:z.string(),
@@ -25,23 +48,53 @@ const createSessionValidator = zValidator(
     })
 
 const app = new Hono<AuthenticatedEnv>()
-    .get("/", async (c) => {
+    .get("/", listSessionsValidator, async (c) => {
         const userId = c.get("userId");
+        const query = c.req.valid("query");
+        const withUsage = query.withUsage === "true";
+
+        if (!withUsage) {
+            const sessions = await db.session.findMany({
+                where:{userId},
+                orderBy: { createdAt: "desc" },
+                ...(query.limit ? { take: query.limit } : {}),
+                select: {
+                    id: true,
+                    title: true,
+                    createdAt: true,
+                }
+            });
+
+            Sentry.logger.info("Listed sessions",{
+                count: sessions.length,
+            });
+
+            return c.json(sessions);
+        }
+
         const sessions = await db.session.findMany({
             where:{userId},
             orderBy: { createdAt: "desc" },
+            take: query.limit ?? DEFAULT_USAGE_PAGE_SIZE,
             select: {
                 id: true,
                 title: true,
                 createdAt: true,
+                messages: true,
             }
         });
 
-        Sentry.logger.info("Listed sessions",{
-            count: sessions.length,
+        // Totals only: the per-message breakdown is served by `GET /:id`.
+        const withTotals = sessions.map(({ messages, ...rest }) => {
+            const { perMessage: _perMessage, ...usage } = getSessionUsage(toUsageMessages(messages));
+            return { ...rest, usage };
         });
 
-        return c.json(sessions);
+        Sentry.logger.info("Listed sessions with usage",{
+            count: withTotals.length,
+        });
+
+        return c.json(withTotals);
     })
     .get("/:id",async (c) => {
         // await new Promise((r) => setTimeout(r, 5000));
@@ -69,7 +122,8 @@ const app = new Hono<AuthenticatedEnv>()
                 sessionid: session.id,
                 userId: userId,
             });
-        return c.json(session);
+        const usage = getSessionUsage(toUsageMessages(session.messages));
+        return c.json({ ...session, usage });
     })
     .post("/", requireCreditsBalance, createSessionValidator, async (c) => {
         //  await new Promise((r) => setTimeout(r, 5000));
