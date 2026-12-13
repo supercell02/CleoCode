@@ -104,3 +104,19 @@ export function resolveApiUrl(): string {
 export function resolveApiOrigin(): string {
   return getApiOrigin(resolveApiUrl());
 }
+
+/**
+ * BYOK Phase 6.3 (F-08): provider keys travel in a request header, so they
+ * are only sent over HTTPS. Plain http is allowed for this machine only
+ * (dev server on localhost:3000).
+ */
+export function isSecureApiUrl(url: string): boolean {
+  try {
+    const parsed = new URL(url);
+    if (parsed.protocol === "https:") return true;
+    if (parsed.protocol !== "http:") return false;
+    return ["localhost", "127.0.0.1", "[::1]", "::1"].includes(parsed.hostname);
+  } catch {
+    return false;
+  }
+}

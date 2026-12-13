@@ -197,6 +197,16 @@ describe("chat request (credential header)", () => {
         expect(new Headers(request.headers).has(PROVIDER_CREDENTIAL_HEADER)).toBe(false);
     });
 
+    test("BYOK keys only go over HTTPS (localhost exempt)", async () => {
+        await setKey("nvidia", KEY);
+        const messages = [userMessage("nvidia:moonshotai/kimi-k3.1-pro")];
+        await expect(prepareChatRequest("s1", messages, {}, "http://api.example.com")).rejects.toThrow(/only sent over HTTPS/);
+        await expect(prepareChatRequest("s1", messages, {}, "http://localhost:3000")).resolves.toBeDefined();
+        await expect(prepareChatRequest("s1", messages, {}, "https://api.example.com")).resolves.toBeDefined();
+        // Platform models are unaffected.
+        await expect(prepareChatRequest("s1", [userMessage("gpt-5.4")], {}, "http://api.example.com")).resolves.toBeDefined();
+    });
+
     test("BYOK model without a key: clear error pointing at /keys", async () => {
         await expect(prepareChatRequest("s1", [userMessage("nvidia:moonshotai/kimi-k3.1-pro")], {})).rejects.toThrow(
             /Run \/keys/,

@@ -6,8 +6,9 @@ Copy from `.env.example`:
 
 | Var | Used for |
 |---|---|
-| `API_URL` | CLI → server base URL override. Unset: `http://localhost:3000` when running from source (`bun run dev:cli`), `PROD_API_URL` (`packages/cli/src/lib/config.ts`) in the bundle from `bun run build:cli`. Precedence: env > `~/.cleocode/config.json` `apiUrl` > that default |
+| `API_URL` | CLI → server base URL override. Unset: `http://localhost:3000` when running from source (`bun run dev:cli`), `PROD_API_URL` (`packages/cli/src/lib/config.ts`) in the bundle from `bun run build:cli`. Precedence: env > `~/.cleocode/config.json` `apiUrl` > that default. Must be `https://` (or `http://localhost`) to use your own provider keys |
 | `DATABASE_URL` | Prisma / database client |
+| `BYOK_RATE_LIMIT_PER_MINUTE`, `BYOK_RATE_LIMIT_PER_HOUR` | Server: per-user limit on chats with the user's own keys (default 30 / 1000, per process). See `docs/byok.md` |
 | `ANTHROP_API_KEY` | Anthropic models via `@ai-sdk/anthropic` |
 | `OPENAI_API_KEY` | OpenAI models via `@ai-sdk/openai` |
 | `CLERK_FRONTEND_API`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_OAUTH_CLIENT_ID`, `CLERK_OAUTH_CLIENT_SECRET` | Clerk auth, server `require-auth` + CLI OAuth |

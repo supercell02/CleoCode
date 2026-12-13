@@ -19,6 +19,7 @@ mock.module("@CleoCode/database/client", () => ({
 mock.module("../lib/polar", () => ({ ingestAiUsage, getAvailableCreditsBalance }));
 
 const { default: chat } = await import("./chat");
+const { byokChatLimiter } = await import("../lib/rate-limit");
 
 const app = new Hono<{ Variables: { userId: string } }>()
     .use(async (c, next) => {
@@ -61,8 +62,18 @@ globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     );
 }) as typeof fetch;
 
+// BYOK 6.2 (dynamic half): record everything written to the console.
+const consoleOutput: string[] = [];
+const realConsole = { ...console };
+for (const level of ["log", "info", "warn", "error", "debug"] as const) {
+    console[level] = (...args: unknown[]) => {
+        consoleOutput.push(args.map((arg) => (typeof arg === "string" ? arg : Bun.inspect(arg))).join(" "));
+    };
+}
+
 afterAll(() => {
     globalThis.fetch = realFetch;
+    Object.assign(console, realConsole);
 });
 
 beforeEach(() => {
@@ -71,6 +82,7 @@ beforeEach(() => {
     sessionUpdate.mockClear();
     providerRequests.length = 0;
     providerStatus = 200;
+    byokChatLimiter.reset();
 });
 
 const MODEL = "nvidia:moonshotai/kimi-k3.1-pro";
@@ -136,10 +148,29 @@ describe("POST /chat with a BYOK model", () => {
         expect(body).not.toContain(USER_KEY);
     });
 
+    test("per-user limit → 429 byok_rate_limited with Retry-After; platform models unaffected", async () => {
+        // Use up this user's allowance (30 a minute by default).
+        while (byokChatLimiter.check("u1").ok) {}
+        const response = await post(MODEL, credential);
+        expect(response.status).toBe(429);
+        expect(Number(response.headers.get("Retry-After"))).toBeGreaterThan(0);
+        expect(await response.json()).toMatchObject({ code: "byok_rate_limited" });
+        expect(providerRequests).toHaveLength(0);
+
+        // Platform models skip the BYOK limiter (402 here: no credits, no provider call).
+        expect((await post("gpt-5.4")).status).toBe(402);
+    });
+
     test("unknown BYOK model → 400 from validation", async () => {
         const response = await post("nobody:model", credential);
         expect(response.status).toBe(400);
     });
+});
+
+test("no request above wrote the user's key to the console or the database", () => {
+    expect(consoleOutput.length).toBeGreaterThan(0); // the 401 case logs a warning
+    expect(consoleOutput.join("\n")).not.toContain(USER_KEY);
+    expect(JSON.stringify(sessionUpdate.mock.calls)).not.toContain(USER_KEY);
 });
 
 describe("POST /chat with a platform model", () => {

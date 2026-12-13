@@ -16,7 +16,8 @@ import {
   type ModeType,
   type ToolContracts,
 } from "@CleoCode/shared";
-import { apiClient, getConfiguredApiOrigin } from "../lib/api-client";
+import { apiClient, getConfiguredApiOrigin, getConfiguredApiUrl } from "../lib/api-client";
+import { isSecureApiUrl } from "../lib/config";
 import { getAuthForOrigin } from "../lib/auth";
 import { useCatalogIndex } from "../lib/catalog";
 import { executeLocalTool } from "../lib/local-tools";
@@ -98,6 +99,7 @@ export async function prepareChatRequest(
   sessionId: string,
   messages: Message[],
   headers: HeadersInit | undefined,
+  apiUrl: string = getConfiguredApiUrl(),
 ) {
     const message = messages[messages.length - 1];
     if (!message) throw new Error("No messages to send");
@@ -117,6 +119,12 @@ export async function prepareChatRequest(
     const requestHeaders = new Headers(headers);
     const byok = model ? parseQualifiedModelId(model) : null;
     if (byok) {
+      if (!isSecureApiUrl(apiUrl)) {
+        throw new ByokError(
+          "byok_insecure_connection",
+          `Your provider keys are only sent over HTTPS, but API_URL is ${new URL(apiUrl).origin}. Use an https:// server (localhost is fine for development).`,
+        );
+      }
       const credential = await getCredential(byok.provider);
       if (!credential) {
         throw new ByokError(

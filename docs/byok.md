@@ -58,3 +58,33 @@ Model ids are `provider:modelId` with models.dev provider ids, for example
 Model data from [models.dev](https://models.dev), MIT License,
 Copyright (c) 2025 models.dev. The full license ships next to the snapshot in
 `packages/server/src/catalog/LICENSE-models.dev`.
+
+## Security
+
+- **Keys stay on your device.** `/keys` saves each key in the OS keychain (macOS Keychain, Windows Credential Manager, libsecret on Linux). `~/.cleocode/keys.json` only holds the last 4 characters and the key's status.
+- **In transit.** With each request the CLI sends the key for the model you picked, and only that one, in the `x-cleocode-provider-credential` header. It refuses to send keys over plain `http://`, except to `localhost` for development.
+- **On the server.** The key is used for that one request and then dropped. It is never written to the database, the console or Sentry:
+  - Sentry runs with `sendDefaultPii: false`.
+  - The scrubber in `server/src/lib/sentry-scrub.ts` removes credential, authorization and cookie headers, and key-shaped strings, from errors, transactions, spans, logs and breadcrumbs.
+  - Tests check this: `sentry-scrub.test.ts`, `no-key-leaks.test.ts` and `routes/chat.test.ts`.
+- **Provider errors.** Before they reach you, the key is removed from the message and the error is mapped to a `byok_*` code. These errors are never HTTP 401 or 402, so a bad provider key can't log you out of CleoCode.
+- **Tools.** Commands that the model runs through `bash` and `grep` don't see your provider key variables (`CLEOCODE_*_API_KEY`, `*_API_KEY`).
+- **Rate limit.** Chats with your own keys cost no CleoCode credits, so each user is limited to 30 requests a minute and 1,000 an hour. Above that, the server answers `429` with the code `byok_rate_limited` and a `Retry-After` header.
+  - Change the limits with `BYOK_RATE_LIMIT_PER_MINUTE` and `BYOK_RATE_LIMIT_PER_HOUR`.
+  - The counter is per server process.
+
+## Revoking a key
+
+If a key may have leaked, or you no longer want CleoCode to use it:
+
+1. **Revoke it at the provider.** This is the step that actually stops the key from working. Deleting it in CleoCode only removes your local copy.
+   - OpenAI: platform.openai.com → API keys
+   - Anthropic: console.anthropic.com → API Keys
+   - Google: aistudio.google.com → API keys
+   - NVIDIA: build.nvidia.com → API Keys
+   - Others: the provider's dashboard
+2. **Remove it from CleoCode.** Open `/keys`, select the provider and choose **Delete**. This deletes it from the keychain and from `keys.json`.
+   - If the key came from an environment variable (`CLEOCODE_<PROVIDER>_API_KEY` or the provider's own variable), unset that variable too. CleoCode never stores those keys.
+3. **Add the new key** with `/keys` → **Set key**. **Check** confirms that the provider accepts it.
+
+CleoCode's server never stores your key, so there is nothing to revoke on the CleoCode side.

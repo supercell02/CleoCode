@@ -9,7 +9,7 @@ import auth from './routes/auth';
 import billing from './routes/billing';
 import models from './routes/models';
 import { startCatalogRefresh } from './lib/catalog';
-import { scrubSentryEvent } from './lib/sentry-scrub';
+import { SENTRY_PRIVACY_OPTIONS } from './lib/sentry-scrub';
 
 
 const app = new Hono();
@@ -19,10 +19,8 @@ app.use(
     dsn: "https://93d3802af068af465c12df795065b261@o4512044691030016.ingest.de.sentry.io/4512044709052496",
     tracesSampleRate: 1.0,
     enableLogs: true,
-    sendDefaultPii: true,
-    // BYOK keys and auth headers must never reach Sentry.
-    beforeSend: scrubSentryEvent,
-    beforeSendTransaction: scrubSentryEvent,
+    // No PII by default; keys and tokens scrubbed from every event, span, log, breadcrumb.
+    ...SENTRY_PRIVACY_OPTIONS,
   }),
 );
 

@@ -37,6 +37,7 @@ import {
   resolveByokChatModel,
 } from "../lib/byok";
 import { formatByokStreamError, mapByokProviderError, redactSecrets } from "../lib/byok-errors";
+import { byokChatLimiter } from "../lib/rate-limit";
 import { getCatalogIndex } from "../lib/catalog";
 
 type ChatMessageMetadata = {
@@ -118,7 +119,19 @@ const app = new Hono<AuthenticatedEnv>().post(
 
     let target: ChatTarget;
     if (byok) {
-      // BYOK: the user's provider bills them; no CleoCode credits needed.
+      // BYOK: the user's provider bills them; no CleoCode credits needed, so
+      // a per-user limit keeps the server from being a free relay (6.4).
+      const limited = byokChatLimiter.check(userId);
+      if (!limited.ok) {
+        c.header("Retry-After", String(limited.retryAfterSeconds));
+        return c.json(
+          {
+            error: `Too many requests with your own keys. Try again in ${limited.retryAfterSeconds}s.`,
+            code: "byok_rate_limited",
+          },
+          429,
+        );
+      }
       const decoded = decodeProviderCredential(c.req.header(PROVIDER_CREDENTIAL_HEADER));
       if (!decoded.ok) {
         const code = decoded.reason === "missing" ? "byok_credential_missing" : "byok_credential_invalid";
