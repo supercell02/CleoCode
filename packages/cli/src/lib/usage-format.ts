@@ -1,6 +1,7 @@
 import {
     estimateCostUsd,
     findChatModelPricing,
+    type CatalogIndex,
 } from "@CleoCode/shared";
 import type { LanguageModelUsage } from "ai";
 
@@ -40,13 +41,14 @@ export function formatUsageTotal(usage?: UsageTotals | null): string {
 export function getMessageUsage(
     model: string | undefined,
     usage: LanguageModelUsage | undefined,
+    catalog?: CatalogIndex,
 ): UsageTotals | null {
     if (!model || !usage) return null;
     const inputTokens = usage.inputTokens;
     const outputTokens = usage.outputTokens;
     if (inputTokens == null || outputTokens == null) return null;
 
-    const supported = findChatModelPricing(model);
+    const supported = findChatModelPricing(model, catalog);
     if (!supported) return null;
 
     return {

@@ -7,6 +7,8 @@ import { requireAuth } from './middleware/require-auth';
 import chat from './routes/chat';
 import auth from './routes/auth';
 import billing from './routes/billing';
+import models from './routes/models';
+import { startCatalogRefresh } from './lib/catalog';
 
 
 const app = new Hono();
@@ -71,14 +73,18 @@ app.use("/sessions/*",requireAuth);
 app.use("/chat/*",requireAuth);
 app.use("/billing/checkout",requireAuth);
 app.use("/billing/portal",requireAuth);
+app.use("/models/*",requireAuth);
 
 const routes = app
   .route('/auth', auth)
   .route('/billing', billing)
   .route('/sessions', sessions)
   .route('/chat',chat)
+  .route('/models', models)
   
 
 export type AppType = typeof routes;
+
+startCatalogRefresh();
 
 export default {port: 3000, fetch: app.fetch, idleTimeout: 255};

@@ -17,6 +17,7 @@ import {
 } from "@CleoCode/shared";
 import { apiClient, getConfiguredApiOrigin } from "../lib/api-client";
 import { getAuthForOrigin } from "../lib/auth";
+import { useCatalogIndex } from "../lib/catalog";
 import { executeLocalTool } from "../lib/local-tools";
 import { getErrorMessage } from "../lib/http-errors";
 
@@ -143,6 +144,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
   // assistant message. Skips streaming/aborted/history messages without
   // usage and unknown models (never throws). Mirrors server `getSessionUsage`
   // totals (per-message pricing, 4-decimal session total).
+  const catalog = useCatalogIndex();
   const sessionUsage = useMemo<SessionUsage>(() => {
     let inputTokens = 0;
     let outputTokens = 0;
@@ -157,7 +159,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
       const outTokens = usage.outputTokens;
       if (inTokens == null || outTokens == null) continue;
 
-      const supported = findChatModelPricing(model);
+      const supported = findChatModelPricing(model, catalog);
       if (!supported) continue;
 
       inputTokens += inTokens;
@@ -176,7 +178,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
       totalTokens: inputTokens + outputTokens,
       costUsd: Math.round(rawCostUsd * 10000) / 10000,
     };
-  }, [chat.messages]);
+  }, [chat.messages, catalog]);
 
   return {
     messages: chat.messages,
