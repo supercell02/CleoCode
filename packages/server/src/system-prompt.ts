@@ -2,9 +2,27 @@ import type { ModeType } from "@CleoCode/shared";
 
 type SystemPromptParams ={
     mode: ModeType;
+    /**
+     * False for chat-only models (custom ids, NVIDIA models without tool
+     * calling): no tools are sent, so the prompt must not promise any.
+     * Otherwise such models write fake tool calls as text and stop.
+     */
+    tools?: boolean;
 };
 
-export function buildSystemPrompt({ mode }: SystemPromptParams): string {
+const NO_TOOLS_PROMPT = `
+            # No tools in this chat
+            The model in use cannot call tools, so you cannot read, list, search,
+            write or run anything in the user's project.
+            - Never write tool calls, JSON tool requests or function-call syntax.
+              They are shown to the user as plain text and nothing runs.
+            - Answer from the conversation alone. When you need a file's contents,
+              ask the user to paste it.
+            - If the task needs project access, say so once and suggest switching
+              to a tool-capable model with /models.
+            `;
+
+export function buildSystemPrompt({ mode, tools = true }: SystemPromptParams): string {
     const parts: string[] = [];
 
     parts.push(`You are a expert software engineer working as a coding assistant inside a terminal application.
@@ -29,6 +47,11 @@ export function buildSystemPrompt({ mode }: SystemPromptParams): string {
             - Use bash to run commands (tests, builds, git operations)
             - After making changes, verify they work when possible 
             `);
+    }
+
+    if (!tools) {
+        parts.push(NO_TOOLS_PROMPT);
+        return parts.join("\n");
     }
 
     if ( mode === "PLAN"){
