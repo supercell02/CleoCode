@@ -16,19 +16,24 @@ Routes (`packages/cli/src/index.tsx`):
 ## Sessions and chat
 
 - CLI sends `POST /chat` with `{ id, messages, mode, model }`.
-- `model` must be in `SUPPORTED_CHAT_MODELS` (`packages/shared/src/models.ts`).
+- `model` is a CleoCode model from `SUPPORTED_CHAT_MODELS` (`packages/shared/src/models.ts`, billed in credits) or a BYOK model `provider:modelId` (billed by your provider, see `byok.md`). For BYOK the CLI adds your key for that provider in the `x-cleocode-provider-credential` header.
 - Server validates, merges with stored `session.messages`, streams back via `streamText().toUIMessageStreamResponse()`.
-- Finished messages are persisted to `db.session` and billed via Polar (`calculateCreditsForUsage` + `ingestAiUsage`).
+- Finished messages are persisted to `db.session`. CleoCode models are billed via Polar (`calculateCreditsForUsage` + `ingestAiUsage`); BYOK messages are not (`metadata.billing: "byok"`).
 
 ## Models dialog
 
-Model list comes from shared `SUPPORTED_CHAT_MODELS` with per-model pricing (`inputUsdPerMillionTokens`, `outputUsdPerMillionTokens`). Default is `gpt-5.4`.
+`/models` lists the CleoCode models (`SUPPORTED_CHAT_MODELS`, default `gpt-5.4`) and, for every provider you have a key for, its models from the catalog (`NVIDIA › …`). Featured models come first; type to search. Badges show `tools`, `reasoning`, context size and price per 1M tokens in/out. **Custom model id…** accepts any `provider:modelId`. In BUILD mode, models without tool calling are hidden. The choice is saved in `~/.cleocode/config.json`.
+
+## Your own keys
+
+`/keys` adds, checks, and deletes provider keys (stored in the OS keychain). Full guide: `byok.md`.
 
 ## Token usage and cost
 
 - Each assistant message footer shows its tokens and estimated USD, e.g. `› 1.2k tok ($0.0034)`.
 - The status bar at the bottom shows the running session total and updates after each completed message; it turns red above $0.50.
-- `/usage` opens a dialog with the current session, your last 20 sessions (select one to open it) and `Open billing portal`.
+- `/usage` opens a dialog with the current session, your last 20 sessions (select one to open it) and `Open billing portal`. When a session used your own keys it is split into "CleoCode credits" and "Billed by your providers" (per provider).
+- Tokens from models without a known price show as `n/a`: `12.4k tok ($0.0420 + n/a)`.
 - Details: `cost-estimation.md`.
 
 ## Auth / billing in CLI

@@ -11,7 +11,7 @@ Single source of truth for what CleoCode can do today and what is planned next.
 
 - Interactive terminal app built with Bun + OpenTUI + React (`packages/cli/src/index.tsx:1`).
 - Memory router with `/`, `/sessions/new`, `/sessions/:id` (`packages/cli/src/index.tsx`).
-- Command menu: `/agents`, `/models`, `/sessions`, `/theme`, `/login`, `/logout`, `/upgrade`, `/new`, `/usage`, `/exit` (`packages/cli/src/components/command-menu/commands.tsx:12`).
+- Command menu: `/agents`, `/models`, `/keys`, `/sessions`, `/theme`, `/login`, `/logout`, `/upgrade`, `/new`, `/usage`, `/exit` (`packages/cli/src/components/command-menu/commands.tsx:12`).
 - Layout components: header, input bar, session shell, status bar, toasts, dialogs, themes (`packages/cli/src/components/header.tsx`, `packages/cli/src/components/input-bar.tsx`, `packages/cli/src/components/session-shell.tsx`, `packages/cli/src/components/status-bar.tsx:6`).
 
 ### Model-agnostic chat
@@ -22,6 +22,14 @@ Single source of truth for what CleoCode can do today and what is planned next.
   - Default: `gpt-5.4` (`packages/shared/src/models.ts:72`).
 - Model picker via `/models` dialog (`packages/cli/src/components/command-menu/commands.tsx:24`, `packages/cli/src/components/dialogs/models-dialog.tsx`).
 - Server-side resolution to `anthropic()` / `openai()` SDKs (`packages/server/src/lib/models.ts:98`).
+
+### Bring your own key (BYOK)
+
+- Use your own key for ~310 providers / ~8,400 chat models from the models.dev catalog (OpenAI, Anthropic, Google, NVIDIA, xAI, Mistral, Groq, DeepSeek, OpenRouter, Vercel, Together, Fireworks, Azure, Bedrock, Vertex express, …). Guide: `docs/byok.md`.
+- `/keys`: add/check/delete keys; stored in the OS keychain (`packages/cli/src/lib/key-store.ts`), checked straight with the provider; env vars opt-in.
+- `/models`: CleoCode models plus models for each provider you have a key for, featured first, badges, custom model id (`packages/cli/src/components/dialogs/models-dialog.tsx`).
+- Server: catalog service + `GET /models/catalog` (`packages/server/src/lib/catalog.ts`), per-request provider factory (`packages/server/src/lib/byok.ts`), no credits charged, per-user rate limit, key never stored or logged.
+- Usage split into CleoCode credits vs "billed by your providers"; unknown prices shown as `n/a`.
 
 ### PLAN vs BUILD modes
 
@@ -100,7 +108,7 @@ Cost estimation (`incoming features/cost estimation.md`) has shipped; see "Token
 
 - Polar token-based billing redesign: per-token metering, refactor from unit-based accounting, real-time usage display.
 - Browser-login access (ChatGPT Plus / Claude Plus): browser session management, proxy/routing layer, feature-flag selection UI, subscription/rate-limit handling.
-- Bring Your Own Key (BYOK): secure CLI key add/update/delete, encrypted at rest, provider-agnostic call layer, per-provider cost estimates, actionable key/quota errors.
+- Bring Your Own Key (BYOK): shipped, see "Bring your own key (BYOK)" above.
 - Cross-cutting: mode selection at setup, isolated provider/strategy classes, unified cost/usage reporting, fallback on expired keys/logins.
 
 ### 2. Security + reliability hardening (`incoming features/security-architecture-scan.md:1`)
@@ -108,7 +116,7 @@ Cost estimation (`incoming features/cost estimation.md`) has shipped; see "Token
 Priority backlog from the 2026-10-01 scan (15 dep vulns + F-01–F-17 findings):
 
 - LLM `bash` sandbox + human approval, strip secrets from child env (F-01).
-- Sentry DSN to env, `sendDefaultPii:false`, remove `/debug-sentry` (F-02).
+- Sentry DSN to env, remove `/debug-sentry` (F-02; `sendDefaultPii:false` + scrubbing shipped with BYOK).
 - Signed OAuth `state`, nonce/port validation (F-03).
 - `findFirst({id,userId})` ownership fix + IDOR test (F-05).
 - Rate-limit, body-limit, zod caps, message history cap, CORS (F-06).

@@ -1,3 +1,4 @@
+import { BYOK_MODELS } from "@CleoCode/shared";
 import { afterAll, beforeEach, describe, expect, test } from "bun:test";
 import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -14,7 +15,7 @@ import {
 
 import { prepareChatRequest, type Message } from "../hooks/use-chat";
 import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } from "./key-store";
-import {
+import { lacksTools,
     ByokError,
     buildModelList,
     checkCustomModelListed,
@@ -211,5 +212,20 @@ describe("chat request (credential header)", () => {
         await expect(prepareChatRequest("s1", [userMessage("nvidia:moonshotai/kimi-k3.1-pro")], {})).rejects.toThrow(
             /Run \/keys/,
         );
+    });
+});
+
+describe("lacksTools (BUILD warning)", () => {
+    test("platform models have tools; custom ids get none (server default) → warn", () => {
+        expect(lacksTools("gpt-5.4", undefined)).toBe(false);
+        expect(lacksTools("nvidia:someone/brand-new-model", undefined)).toBe(true);
+    });
+
+    test("a BYOK model marked without tool calling", () => {
+        const tierB = BYOK_MODELS.find((model) => !model.supportsTools);
+        expect(tierB).toBeDefined();
+        expect(lacksTools(tierB!.id, undefined)).toBe(true);
+        const withTools = BYOK_MODELS.find((model) => model.supportsTools)!;
+        expect(lacksTools(withTools.id, undefined)).toBe(false);
     });
 });

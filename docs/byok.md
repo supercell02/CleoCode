@@ -1,8 +1,101 @@
 # Bring your own key (BYOK)
 
-> Status: in progress on branch `13-bring-your-own-key-providers`. This page
-> covers what has shipped so far: the model catalog. Key storage, `/keys`,
-> `/models` and provider calls come in later phases.
+Use your own API key for OpenAI, Anthropic, Google, NVIDIA or any of about 310 providers in the [models.dev](https://models.dev) catalog. With your own key:
+
+- your provider bills you directly;
+- CleoCode credits are not used;
+- your key stays on your computer.
+
+You still sign in to CleoCode (`/login`), because sessions and history live on the CleoCode server.
+
+## Quick start
+
+1. **Add a key.** Run `/keys`, pick a provider (type to search), choose **Set key** and paste the key. The input is hidden.
+   - CleoCode first checks the key with the provider: one free request, sent straight from your computer.
+   - Then it saves the key in your OS keychain.
+2. **Pick a model.** Run `/models`. Models from providers you have a key for appear under the provider's name, for example `NVIDIA › Kimi K3.1 Pro`.
+   - Featured models come first. Type to search the rest.
+   - Each row shows badges: `tools`, `reasoning`, context size, and price per 1M tokens in/out.
+   - **Custom model id…** lets you enter any id the provider accepts, for example `openrouter:some/new-model`.
+3. **Chat as usual.** The status bar shows the model. `/usage` shows the cost split between CleoCode credits and your providers.
+
+Your choice of model is remembered in `~/.cleocode/config.json`.
+
+## Providers
+
+| Provider | id | What `/keys` asks for | Where to get a key |
+| --- | --- | --- | --- |
+| OpenAI | `openai` | API key | platform.openai.com/api-keys |
+| Anthropic | `anthropic` | API key | console.anthropic.com/settings/keys |
+| Google (Gemini API) | `google` | API key | aistudio.google.com/apikey |
+| NVIDIA | `nvidia` | API key (`nvapi-…`) | build.nvidia.com → API Keys (includes free trial credits) |
+| xAI, Mistral, Groq, DeepSeek, Together AI, Fireworks, DeepInfra, Cerebras, Moonshot, Alibaba, Cohere, Hugging Face, Z.ai, Meta | see `/keys` | API key | the provider's console; `/keys` shows the link |
+| OpenRouter, Vercel AI Gateway | `openrouter`, `vercel` | API key | openrouter.ai/keys, vercel.com/dashboard/ai-gateway |
+| Azure OpenAI / Azure AI Foundry | `azure` | API key + resource name | Azure portal → your resource → Keys and Endpoint. The resource name is the `<name>` in `https://<name>.openai.azure.com` |
+| Amazon Bedrock | `amazon-bedrock` | Bedrock API key + AWS region (e.g. `us-east-1`) | AWS console → Bedrock → API keys. Model access must be enabled in that region |
+| Google Vertex AI | `google-vertex` | Vertex express-mode API key | console.cloud.google.com/vertex-ai/studio/settings/api-keys. Gemini models only |
+| Everything else in models.dev | its models.dev id | API key | the link `/keys` shows (the provider's docs page) |
+
+Notes on these providers:
+
+- **Amazon Bedrock:** CleoCode never uses your AWS access keys or profiles, only the Bedrock API key.
+- **Google Vertex AI:** Vertex in CleoCode works only with an express-mode key, not with service accounts or `gcloud` logins. Other Vertex models (Claude, Llama, Mistral) need Google Cloud sign-in and are not listed.
+- **Not supported:**
+  - local providers (Ollama, LM Studio);
+  - providers whose URL depends on your account, such as Cloudflare, Databricks, Snowflake and SAP AI Core;
+  - subscription logins (ChatGPT, Copilot).
+
+  See the follow-ups in the plan.
+
+### Using an environment variable instead
+
+If a provider's key is already in your environment (for example `OPENAI_API_KEY`), `/keys` offers **Use $OPENAI_API_KEY**. CleoCode then remembers only the variable's name, never the key.
+
+`CLEOCODE_<PROVIDER>_API_KEY` (for example `CLEOCODE_NVIDIA_API_KEY`) is always read as a fallback. It is never written to.
+
+Commands that the agent runs (`bash`, `grep`) do not see these variables.
+
+## How your key is stored and sent
+
+| Where | What |
+| --- | --- |
+| OS keychain (service `dev.cleocode.cli`) | The key itself: macOS Keychain, Windows Credential Manager, or Secret Service / libsecret on Linux |
+| `~/.cleocode/keys.json` | Not secret: the last 4 characters, extra fields (region, resource name), status, and the env var name if you chose one |
+| Each chat request | The key for the selected model's provider only, in the `x-cleocode-provider-credential` header, over HTTPS |
+| CleoCode server | Uses the key for that one request, then drops it. It is never saved or logged. See [Security](#security) |
+| Key check | Sent straight from your computer to the provider; the CleoCode server never sees it |
+
+## Billing and usage
+
+- With your own key, the provider bills you. CleoCode doesn't check your credits balance and doesn't charge credits.
+- The cost shown is an estimate from catalog list prices. Discounts, free tiers, NVIDIA trial credits and long-context surcharges are not included.
+- Some models have no known price, such as custom ids and some free tiers. Their tokens are still counted, but the cost shows as `n/a`, for example `12.4k tok ($0.0420 + n/a)`. See [cost estimation](cost-estimation.md#credits-vs-your-own-keys).
+- `/usage` splits the current session into "CleoCode credits" and "Billed by your providers", with a line per provider.
+
+## Models without tool calling
+
+Some models cannot call tools. These include custom ids, which are always sent without tools because CleoCode can't confirm their tool support.
+
+- Such models are hidden from the BUILD-mode list.
+- If you use one in BUILD anyway, the status bar shows **no tools (text only)**. The model can answer, but it cannot read, search or edit files.
+- Use PLAN mode, or a model with the `tools` badge.
+
+## Troubleshooting
+
+| You see | Meaning | Fix |
+| --- | --- | --- |
+| `No <provider> key is set up. Run /keys to add it.` | The model needs a key you haven't added | `/keys` → the provider → **Set key** |
+| `<provider> rejected your key. Run /keys to update it.` (`byok_invalid_key`) | The provider answered 401/403. The key is marked invalid in `/keys` | Create a new key and set it again. You stay logged in to CleoCode |
+| `<provider> says your account is out of credits or quota.` (`byok_quota`) | Your provider account has no balance (NVIDIA: trial credits used up) | Top up with the provider. CleoCode credits don't help here |
+| `Rate-limited by <provider>.` (`byok_rate_limited`, inside the reply) | The provider's own limit | Wait, or move to a higher tier with the provider |
+| `Too many requests with your own keys. Try again in Ns.` (HTTP 429) | CleoCode's own limit (30 a minute, 1,000 an hour) | Wait the time shown |
+| `Your provider keys are only sent over HTTPS` | `API_URL` is a plain `http://` remote server | Use `https://`. `http://localhost` is fine for development |
+| `<provider> does not know this model.` (`byok_model_not_found`) | Wrong id, or Bedrock model not enabled in that region | Check the id and region |
+| `<provider> refused this request: your key may not have access to this model.` (`byok_model_forbidden`) | The key works but lacks access to this model | Enable the model in the provider's console, or pick another |
+| `<provider> timed out` / `Could not reach <provider>` | Network problem or provider outage | Try again; check the provider's status page |
+| `This provider needs region / resourceName` | Azure or Bedrock key saved without the extra field | `/keys` → the provider → **Set key** again |
+| `No system keychain is available to store the key.` | Linux without a Secret Service (headless, WSL, containers) | Install and unlock `gnome-keyring` or KeePassXC with Secret Service, or set `CLEOCODE_<PROVIDER>_API_KEY` in your environment |
+| The key check says `unchecked` | The provider has no free check endpoint, or needs more details | Fine: the key is confirmed on your first message |
 
 ## Model catalog
 
@@ -36,7 +129,20 @@ so one bad entry never breaks the catalog. It drops:
   `.internal`, …);
 - templated base URLs (`${…}`) except Azure (`AZURE_RESOURCE_NAME`),
   Amazon Bedrock (`AWS_REGION`) and Google Vertex (project, location,
-  endpoint), where every value must match a strict pattern.
+  endpoint), where every value must match a strict pattern;
+- for Google Vertex, anything but Gemini through `@ai-sdk/google-vertex`:
+  only those models accept express-mode API keys (`PROVIDER_PACKAGES`).
+
+### Checking coverage
+
+- `bun run --cwd packages/server byok:coverage` resolves every catalog model
+  through the chat route's factory with placeholder credentials, offline.
+  Currently: all 310 providers and 8,418 models resolve.
+- `bun run --cwd packages/server probe:providers [provider[:model] ...]` sends
+  one real tool-call request per provider that has a key in your environment
+  (about 25 popular providers by default) and suggests overlay changes. It
+  uses your keys and a few tokens; keys are never printed.
+- `probe:nvidia` does the same in more depth for NVIDIA's curated models.
 
 Local-only providers listed by models.dev (LM Studio and similar on
 `127.0.0.1`) are dropped by these rules.

@@ -11,6 +11,7 @@ import {
     DEFAULT_CHAT_MODEL_ID,
     Mode,
     SUPPORTED_CHAT_MODELS,
+    isByokModelId,
     isValidModelId,
     listProviderModels,
     parseQualifiedModelId,
@@ -152,6 +153,18 @@ export function isUsableModel(id: string, catalog: CatalogIndex | undefined): bo
     const parsed = parseQualifiedModelId(id);
     if (!parsed || !hasKey(parsed.provider)) return false;
     return resolveByokModel(id, catalog) !== undefined;
+}
+
+/**
+ * True when a BYOK model is known to lack tool calling. The server then sends
+ * no tools, so in BUILD mode the model can only answer in text (no reading or
+ * editing files). Platform models all support tools; custom ids are sent
+ * without tools by the server (unverified), so they count as tool-less.
+ */
+export function lacksTools(id: string, catalog: CatalogIndex | undefined): boolean {
+    if (!isByokModelId(id)) return false;
+    const info = resolveByokModel(id, catalog);
+    return info !== undefined && !info.supportsTools;
 }
 
 /** The remembered model, or the default when it is gone or its key was removed. */
