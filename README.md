@@ -19,6 +19,8 @@ Empowering developers and teams with:
   Operations run with awareness of your workspace structure and configuration.
 - **Easy project bootstrap and dependency management**  
   Streamlined Bun-powered setup for fast workspace onboarding.
+- **Token usage and cost estimates**  
+  Per-message and running session totals in tokens and USD, plus `/usage` history (see `docs/cost-estimation.md`).
 
 ---
 
@@ -123,10 +125,9 @@ For questions or suggestions, please open an issue.
 ## Coming Soon
 
 - Multi-model LLM integration with flexible authentication
-- Real-time token usage and cost estimation features
 - Bring Your Own Key (BYOK) provider support
 
-For details and early plans, see docs or open an issue.
+For details and early plans, see `docs/features.md` or open an issue.
 
 ---
 

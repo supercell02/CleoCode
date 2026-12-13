@@ -2,11 +2,12 @@ import {
     AgentsDialogContent,
     ModelsDialogContent,
     SessionDialogContent, 
-    ThemeDialogContent } 
+    ThemeDialogContent,
+    UsageDialogContent } 
     from "../dialogs";
 import type { Command } from "./types"
 import { SUPPORTED_CHAT_MODELS } from "@CleoCode/shared";
-import { openBillingPortal , openUpgradeCheckout} from "../../lib/upgrade";
+import { openUpgradeCheckout } from "../../lib/upgrade";
 import { performLogin } from "../../lib/oauth";
 import { clearAuth } from "../../lib/auth";
 export const COMMANDS: Command[]=[
@@ -110,20 +111,13 @@ export const COMMANDS: Command[]=[
     },
     {
         name:"usage",
-        description:"Open billing portal in your browser",
+        description:"Show token usage and cost estimates",
         value:"/usage",
-        action: async(ctx) => {
-            ctx.toast.show({ message: "Opening billing portal..." });
-            try {
-                await openBillingPortal();
-                ctx.toast.show({
-                    variant: "success",
-                    message: "Billing portal opened in your browser.",
-                })
-            } catch (error) {
-                const message = error instanceof Error ? error.message : "Failed to open billing portal.";
-                ctx.toast.show({ message, variant: "error" });
-            }
+        action: (ctx) => {
+            ctx.dialog.open({
+                title: "Usage",
+                children: <UsageDialogContent currentUsage={ctx.sessionUsage} />
+            })
         }
     },
     {

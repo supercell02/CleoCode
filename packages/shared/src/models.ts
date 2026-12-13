@@ -53,11 +53,13 @@ export const SUPPORTED_CHAT_MODELS =  [
         },
     },
     {
-        id: "gpt-5.4-nano",
+        // Replaced gpt-5.4-nano (deprecated, shuts down 2027-04-01).
+        // Prices verified 2026-12-13, see docs/cost-estimation.md.
+        id: "gpt-6-luna",
         provider: "openai",
         pricing: {
-            inputUsdPerMillionTokens: 0.2,
-            outputUsdPerMillionTokens: 1.25
+            inputUsdPerMillionTokens: 0.1,
+            outputUsdPerMillionTokens: 0.5
         },
     },
 ] as const satisfies readonly SupportedChatModelDefinition[];
@@ -67,6 +69,32 @@ export type SupportedChatModelId = SupportedChatModel["id"];
 
 export function findSupportedChatModel(modelId: string){
     return SUPPORTED_CHAT_MODELS.find((model) => model.id === modelId);
+}
+
+/**
+ * Models removed from SUPPORTED_CHAT_MODELS. They can no longer be selected or
+ * billed, but saved sessions still reference them, so usage totals keep
+ * pricing them at their last list price.
+ */
+export const RETIRED_CHAT_MODELS = [
+    {
+        id: "gpt-5.4-nano",
+        provider: "openai",
+        pricing: {
+            inputUsdPerMillionTokens: 0.2,
+            outputUsdPerMillionTokens: 1.25
+        },
+    },
+] as const satisfies readonly SupportedChatModelDefinition[];
+
+/** Pricing lookup for usage display/aggregation: supported, then retired models. */
+export function findChatModelPricing(
+    modelId: string,
+): { provider: SupportedProvider; pricing: ModelPricing } | undefined {
+    return (
+        findSupportedChatModel(modelId) ??
+        RETIRED_CHAT_MODELS.find((model) => model.id === modelId)
+    );
 }
 
 export const DEFAULT_CHAT_MODEL_ID: SupportedChatModelId = "gpt-5.4";

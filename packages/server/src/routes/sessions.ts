@@ -14,6 +14,23 @@ function toUsageMessages(messages: unknown): UsageMessageLike[] {
     return messages as unknown as UsageMessageLike[];
 }
 
+// `withUsage=true` scans each session's messages JSON, so it is opt-in and
+// paged (default 20, max 100). Without it, `limit` is optional and the list is
+// unbounded as before.
+const DEFAULT_USAGE_PAGE_SIZE = 20;
+const MAX_PAGE_SIZE = 100;
+
+const listSessionsQuerySchema = z.object({
+    withUsage: z.enum(["true", "false"]).optional(),
+    limit: z.coerce.number().int().min(1).max(MAX_PAGE_SIZE).optional(),
+});
+
+const listSessionsValidator = zValidator("query", listSessionsQuerySchema, (result, c) => {
+    if (!result.success) {
+        return c.json({ error: "Invalid query parameters" }, 400);
+    }
+});
+
 const createSessionSchema = z.object({
     title:z.string(),
 });
@@ -31,14 +48,16 @@ const createSessionValidator = zValidator(
     })
 
 const app = new Hono<AuthenticatedEnv>()
-    .get("/", async (c) => {
+    .get("/", listSessionsValidator, async (c) => {
         const userId = c.get("userId");
-        const withUsage = c.req.query("withUsage") === "true";
+        const query = c.req.valid("query");
+        const withUsage = query.withUsage === "true";
 
         if (!withUsage) {
             const sessions = await db.session.findMany({
                 where:{userId},
                 orderBy: { createdAt: "desc" },
+                ...(query.limit ? { take: query.limit } : {}),
                 select: {
                     id: true,
                     title: true,
@@ -56,6 +75,7 @@ const app = new Hono<AuthenticatedEnv>()
         const sessions = await db.session.findMany({
             where:{userId},
             orderBy: { createdAt: "desc" },
+            take: query.limit ?? DEFAULT_USAGE_PAGE_SIZE,
             select: {
                 id: true,
                 title: true,
@@ -64,10 +84,11 @@ const app = new Hono<AuthenticatedEnv>()
             }
         });
 
-        const withTotals = sessions.map(({ messages, ...rest }) => ({
-            ...rest,
-            usage: getSessionUsage(toUsageMessages(messages)),
-        }));
+        // Totals only: the per-message breakdown is served by `GET /:id`.
+        const withTotals = sessions.map(({ messages, ...rest }) => {
+            const { perMessage: _perMessage, ...usage } = getSessionUsage(toUsageMessages(messages));
+            return { ...rest, usage };
+        });
 
         Sentry.logger.info("Listed sessions with usage",{
             count: withTotals.length,

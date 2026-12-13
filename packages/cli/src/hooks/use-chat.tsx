@@ -10,7 +10,7 @@ import {
 
 import {
   estimateCostUsd,
-  findSupportedChatModel,
+  findChatModelPricing,
   type ModeType,
   type SupportedChatModelId,
   type ToolContracts,
@@ -18,6 +18,35 @@ import {
 import { apiClient, getConfiguredApiOrigin } from "../lib/api-client";
 import { getAuthForOrigin } from "../lib/auth";
 import { executeLocalTool } from "../lib/local-tools";
+import { getErrorMessage } from "../lib/http-errors";
+
+/** Raised when `POST /chat` returns 402 (no credits left). */
+export class InsufficientCreditsError extends Error {
+  constructor(message: string) {
+    super(message);
+    this.name = "InsufficientCreditsError";
+  }
+}
+
+const UPGRADE_HINT = "Run /upgrade to add more credits.";
+
+// Turns JSON error bodies (`{ error }`) into readable errors instead of the
+// AI SDK's default raw response text, and tags 402 so the UI can hint /upgrade.
+const chatFetch: typeof fetch = Object.assign(
+  async (...args: Parameters<typeof fetch>) => {
+    const response = await fetch(...args);
+    if (response.ok) return response;
+
+    const message = await getErrorMessage(response);
+    if (response.status === 402) {
+      throw new InsufficientCreditsError(
+        /\/upgrade/.test(message) ? message : `${message} ${UPGRADE_HINT}`,
+      );
+    }
+    throw new Error(message);
+  },
+  { preconnect: fetch.preconnect },
+);
 
 export type ChatMessageMetadata = {
   mode?: ModeType;
@@ -53,6 +82,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
   const transport = useMemo(() => {
     return new DefaultChatTransport<Message>({
       api: apiClient.chat.$url().toString(),
+      fetch: chatFetch,
       headers() {
         const auth = getAuthForOrigin(getConfiguredApiOrigin());
         return auth ? { Authorization: `Bearer ${auth.token}` } : new Headers();
@@ -127,7 +157,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
       const outTokens = usage.outputTokens;
       if (inTokens == null || outTokens == null) continue;
 
-      const supported = findSupportedChatModel(model);
+      const supported = findChatModelPricing(model);
       if (!supported) continue;
 
       inputTokens += inTokens;

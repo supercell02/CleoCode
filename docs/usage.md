@@ -24,6 +24,13 @@ Routes (`packages/cli/src/index.tsx`):
 
 Model list comes from shared `SUPPORTED_CHAT_MODELS` with per-model pricing (`inputUsdPerMillionTokens`, `outputUsdPerMillionTokens`). Default is `gpt-5.4`.
 
+## Token usage and cost
+
+- Each assistant message footer shows its tokens and estimated USD, e.g. `› 1.2k tok ($0.0034)`.
+- The status bar at the bottom shows the running session total and updates after each completed message; it turns red above $0.50.
+- `/usage` opens a dialog with the current session, your last 20 sessions (select one to open it) and `Open billing portal`.
+- Details: `cost-estimation.md`.
+
 ## Auth / billing in CLI
 
 - HTTP client (`packages/cli/src/lib/api-client.ts`) attaches `Bearer <token>` from local auth store, clears on 401.

@@ -64,10 +64,10 @@ describe("calculateCreditsForUsage", () => {
     test("small usage rounds up to minimum 1 credit", () => {
         const r = calculateCreditsForUsage({
             provider: "openai",
-            model: "gpt-5.4-nano",
+            model: "gpt-6-luna",
             usage: makeUsage(10, 10),
         });
-        // (10*0.2 + 10*1.25)/1M = 0.0000145 -> 1 credit
+        // (10*0.1 + 10*0.5)/1M = 0.000006 -> 1 credit
         expect(r.costUsd).toBeGreaterThan(0);
         expect(r.credits).toBe(1);
     });
@@ -212,13 +212,34 @@ describe("getSessionUsage", () => {
     });
 
     test("rounding: per-message 6 decimals, session total 4 decimals", () => {
-        // 1 in-token on nano: 1*0.2/1M = 0.0000002 -> rounds to 0.000000
         const r = getSessionUsage([
-            { id: "m1", metadata: { model: "gpt-5.4-nano", usage: makeUsage(1, 1) } },
+            { id: "m1", metadata: { model: "gpt-6-luna", usage: makeUsage(1, 1) } },
         ]);
-        // raw: (0.2+1.25)/1M = 0.00000145 -> 6dp = 0.000001; total 4dp = 0
+        // raw: (0.1+0.5)/1M = 0.0000006 -> 6dp = 0.000001; total 4dp = 0
         expect(r.perMessage[0]!.costUsd).toBe(0.000001);
         expect(r.costUsd).toBe(0);
         expect(r.credits).toBe(0);
+    });
+});
+
+describe("retired models (gpt-5.4-nano -> gpt-6-luna)", () => {
+    test("history on a retired model is still priced in session totals", () => {
+        const r = getSessionUsage([
+            { id: "old", metadata: { model: "gpt-5.4-nano", usage: makeUsage(1_000_000, 1_000_000) } },
+            { id: "new", metadata: { model: "gpt-6-luna", usage: makeUsage(1_000_000, 1_000_000) } },
+        ]);
+        // nano 0.2 + 1.25 = 1.45; luna 0.1 + 0.5 = 0.6
+        expect(r.perMessage.map((m) => m.costUsd)).toEqual([1.45, 0.6]);
+        expect(r.costUsd).toBe(2.05);
+    });
+
+    test("retired models can no longer be billed", () => {
+        expect(() =>
+            calculateCreditsForUsage({
+                provider: "openai",
+                model: "gpt-5.4-nano",
+                usage: makeUsage(10, 10),
+            }),
+        ).toThrow("Unsupported billing model");
     });
 });

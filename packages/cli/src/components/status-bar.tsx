@@ -2,36 +2,21 @@ import { TextAttributes } from "@opentui/core";
 import { useTheme } from "../providers/theme";
 import { usePromptConfig } from "../providers/prompt-config";
 import { Mode } from "@CleoCode/shared";
+import { formatUsageTotal, type UsageTotals } from "../lib/usage-format";
+import { SESSION_COST_WARNING_USD } from "../lib/config";
 
-export type StatusBarUsage = {
-    totalTokens: number;
-    costUsd: number;
-};
+export type StatusBarUsage = UsageTotals;
 
-export function formatTokens(totalTokens: number): string {
-    if (!Number.isFinite(totalTokens) || totalTokens <= 0) return "0";
-    if (totalTokens < 1000) return `${Math.floor(totalTokens)}`;
-    if (totalTokens < 1_000_000) {
-        const k = totalTokens / 1000;
-        return `${k.toFixed(1).replace(/\.0$/, "")}k`;
-    }
-    return `${(totalTokens / 1_000_000).toFixed(2)}M`;
-}
+export {
+    formatTokens,
+    formatUsd,
+    formatUsageTotal as formatSessionTotal,
+} from "../lib/usage-format";
 
-export function formatUsd(costUsd: number): string {
-    if (!Number.isFinite(costUsd) || costUsd <= 0) return "$0.0000";
-    return `$${costUsd.toFixed(4)}`;
-}
-
-export function formatSessionTotal(usage?: StatusBarUsage | null): string {
-    const totalTokens = usage?.totalTokens ?? 0;
-    const costUsd = usage?.costUsd ?? 0;
-    return `${formatTokens(totalTokens)} tok (${formatUsd(costUsd)})`;
-}
-
-export function StatusBar({ usage }: { usage?: StatusBarUsage | null }) { 
+export function StatusBar({ usage }: { usage?: StatusBarUsage | null }) {
     const { mode, model } = usePromptConfig();
     const { colors } = useTheme();
+    const overThreshold = (usage?.costUsd ?? 0) > SESSION_COST_WARNING_USD;
     return (
         <box flexDirection="row" gap={1} width="100%" justifyContent="space-between">
             <box flexDirection="row" gap={1}>
@@ -40,13 +25,16 @@ export function StatusBar({ usage }: { usage?: StatusBarUsage | null }) {
             </text>
             <text attributes={TextAttributes.DIM} fg={colors.dimSeparator}>
                 &#8250;
-            </text>           
+            </text>
             <text fg={colors.primary}>
                 {model}
             </text>
             </box>
-            <text attributes={TextAttributes.DIM}>
-                {formatSessionTotal(usage)}
+            <text
+                attributes={overThreshold ? undefined : TextAttributes.DIM}
+                fg={overThreshold ? colors.error : undefined}
+            >
+                {formatUsageTotal(usage)}
             </text>
         </box>
     )

@@ -1,6 +1,7 @@
 import {
     SUPPORTED_CHAT_MODELS,
     estimateCostUsd,
+    findChatModelPricing,
     findSupportedChatModel,
     type ModelPricing,
     type TokenCounts,
@@ -148,7 +149,8 @@ export function getSessionUsage(messages: readonly UsageMessageLike[]): SessionU
         const counts = getBillableCounts(usage);
         if (!counts) continue;
 
-        const supportedModel = findSupportedChatModel(model);
+        // Includes retired models so old sessions keep their totals.
+        const supportedModel = findChatModelPricing(model);
         if (!supportedModel) continue;
 
         const costUsd = roundTo(estimateCostUsd(counts, supportedModel.pricing), 6);

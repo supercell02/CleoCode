@@ -428,12 +428,13 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
           navigate,
           setMode,
           setModel,
+          sessionUsage: usage ?? null,
         });
       } else {
         textarea.insertText(command.value + " ");
       }
     },
-    [mode, setMode, setModel, renderer, toast, dialog, navigate],
+    [mode, setMode, setModel, renderer, toast, dialog, navigate, usage],
   );
 
   const handleCommandExecute = useCallback(

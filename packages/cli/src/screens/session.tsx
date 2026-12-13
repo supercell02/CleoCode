@@ -7,12 +7,14 @@ import { type ModeType, type SupportedChatModelId} from "@CleoCode/shared";
 import { SessionShell } from "../components/session-shell";
 import { UserMessage, BotMessage , ErrorMessage} from "../components/messages";
 import { useToast } from "../providers/toast";
-import { useChat } from "../hooks/use-chat";
+import { useChat, InsufficientCreditsError } from "../hooks/use-chat";
 import { usePromptConfig } from "../providers/prompt-config";
 import type { Message } from "../hooks/use-chat";
 import { apiClient } from "../lib/api-client";
 import { getErrorMessage } from "../lib/http-errors";
 import { useKeyboardLayer } from "../providers/keyboard-layer";
+import { SESSION_COST_WARNING_USD } from "../lib/config";
+import { formatUsd } from "../lib/usage-format";
 
 type SessionData = InferResponseType<(typeof apiClient.sessions)[":id"]["$get"], 200>;
 
@@ -45,6 +47,7 @@ function ChatMessage(
      model={msg.metadata?.model ?? "unknown"}
      mode={msg.metadata?.mode ?? "BUILD"}
      durationMs={msg.metadata?.durationMs}
+     usage={msg.metadata?.usage}
      streaming={false}
   />);
 };
@@ -69,6 +72,30 @@ session: SessionData }) {
   const hasSubmittedInitialPromptRef = useRef(false);
 
   const { mode, model } = usePromptConfig();
+  const toast = useToast();
+
+  // Warn once when the running total crosses the threshold during this visit.
+  // Seeded with the loaded total so reopening an already-expensive session
+  // does not toast on mount (the status bar still highlights it).
+  const lastCostRef = useRef(sessionUsage.costUsd);
+  useEffect(() => {
+    const previous = lastCostRef.current;
+    lastCostRef.current = sessionUsage.costUsd;
+    if (previous <= SESSION_COST_WARNING_USD && sessionUsage.costUsd > SESSION_COST_WARNING_USD) {
+      toast.show({
+        variant: "info",
+        duration: 6000,
+        message: `This session has used ${formatUsd(sessionUsage.costUsd)} (over ${formatUsd(SESSION_COST_WARNING_USD)}). Run /usage for details.`,
+      });
+    }
+  }, [sessionUsage.costUsd, toast]);
+
+  // Out of credits (402 from require-credits-balance): point at /upgrade.
+  useEffect(() => {
+    if (error instanceof InsufficientCreditsError) {
+      toast.show({ variant: "error", duration: 6000, message: error.message });
+    }
+  }, [error, toast]);
 
   useEffect(() => {
     return () => {
