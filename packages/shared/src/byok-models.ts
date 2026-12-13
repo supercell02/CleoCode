@@ -492,11 +492,12 @@ function positivePricing(model: CatalogModel): ModelPricing | undefined {
 // ---- maker prefix on gateways -------------------------------------------------
 
 /**
- * Gateways that resell many labs' models under `maker/model` ids. Their
- * catalog names lack the maker ("Claude Sonnet 5.5"), so the label gets it:
- * "Anthropic: Claude Sonnet 5.5" (OpenRouter's own style).
+ * Providers that host many labs' models under `maker/model` ids (gateways
+ * and NVIDIA's API catalog). Their catalog names lack the maker ("Claude
+ * Sonnet 5.5"), so the label gets it: "Anthropic: Claude Sonnet 5.5"
+ * (OpenRouter's own style).
  */
-export const MAKER_PREFIXED_PROVIDERS: ReadonlySet<string> = new Set(["openrouter", "vercel"]);
+export const MAKER_PREFIXED_PROVIDERS: ReadonlySet<string> = new Set(["openrouter", "vercel", "nvidia"]);
 
 /** Display names for maker slugs; anything else is title-cased. */
 const MAKER_NAMES: Readonly<Record<string, string>> = {
@@ -518,6 +519,7 @@ const MAKER_NAMES: Readonly<Record<string, string>> = {
     meta: "Meta",
     "meta-llama": "Meta Llama",
     minimax: "MiniMax",
+    minimaxai: "MiniMax",
     mistral: "Mistral",
     mistralai: "Mistral",
     moonshotai: "Moonshot AI",
@@ -526,10 +528,12 @@ const MAKER_NAMES: Readonly<Record<string, string>> = {
     openai: "OpenAI",
     openrouter: "OpenRouter",
     perplexity: "Perplexity",
+    poolside: "Poolside",
     qwen: "Qwen",
     rekaai: "Reka",
     spacexai: "SpaceX AI",
     stepfun: "StepFun",
+    "stepfun-ai": "StepFun",
     tencent: "Tencent",
     thinkingmachines: "Thinking Machines",
     tngtech: "TNG",

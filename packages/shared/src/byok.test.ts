@@ -289,10 +289,12 @@ describe("maker prefix on gateway models (OpenRouter, Vercel)", () => {
         expect(makerName("moonshotai")).toBe("Moonshot AI");
     });
 
-    test("no double prefix; other providers untouched", async () => {
+    test("no double prefix; providers without maker/model ids untouched", async () => {
         const { labelWithMaker } = await import("./byok-models");
         expect(labelWithMaker("openrouter", "qwen/qwen3-coder", "Qwen: Qwen3 Coder")).toBe("Qwen: Qwen3 Coder");
-        expect(labelWithMaker("nvidia", "moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro")).toBe("Kimi K3.1 Pro");
+        expect(labelWithMaker("nvidia", "moonshotai/kimi-k3.1-pro", "Kimi K3.1 Pro")).toBe("Moonshot AI: Kimi K3.1 Pro");
+        expect(labelWithMaker("nvidia", "Z-ai/glm-5.3-flash", "GLM 5.3 Flash")).toBe("Z.ai: GLM 5.3 Flash");
+        expect(labelWithMaker("groq", "openai/gpt-oss-120b", "GPT OSS 120B")).toBe("GPT OSS 120B");
         expect(labelWithMaker("openrouter", "no-slash-model", "Some Model")).toBe("Some Model");
     });
 

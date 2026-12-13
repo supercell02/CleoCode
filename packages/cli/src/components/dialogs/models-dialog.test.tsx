@@ -99,7 +99,7 @@ test("/models: shows BYOK models for a saved key, search and select", async () =
     // Searching on the provider level also finds models, with their provider.
     await mockInput.typeText("kimi");
     screen = await frame();
-    expect(screen).toContain("NVIDIA › Kimi K3.1 Pro");
+    expect(screen).toContain("NVIDIA › Moonshot AI: Kimi K3.1 Pro");
 
     mockInput.pressEnter();
     await frame();
