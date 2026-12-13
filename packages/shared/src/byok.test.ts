@@ -62,9 +62,14 @@ describe("provider catalog", () => {
             "apiKey",
             "resourceName",
         ]);
-        expect(findProvider("bedrock")?.credentialFields.map((f) => f.name)).toEqual([
+        expect(findProvider("amazon-bedrock")?.credentialFields.map((f) => f.name)).toEqual([
             "apiKey",
             "region",
+        ]);
+        expect(findProvider("google-vertex")?.credentialFields.map((f) => f.name)).toEqual([
+            "apiKey",
+            "project",
+            "location",
         ]);
     });
 
@@ -119,8 +124,8 @@ describe("qualified model ids", () => {
             provider: "nvidia",
             modelId: "moonshotai/kimi-k3.1-pro",
         });
-        expect(parseQualifiedModelId("bedrock:anthropic.claude-x-v1:0")).toEqual({
-            provider: "bedrock",
+        expect(parseQualifiedModelId("amazon-bedrock:anthropic.claude-x-v1:0")).toEqual({
+            provider: "amazon-bedrock",
             modelId: "anthropic.claude-x-v1:0",
         });
     });
@@ -130,7 +135,7 @@ describe("qualified model ids", () => {
             "gpt-5.4",
             ":gpt-5.4",
             "openai:",
-            "unknown:model",
+            "Upper:model",
             "openai: spaced",
             "openai:a b",
             "nvidia:../../etc",
@@ -224,14 +229,23 @@ describe("resolveByokModel (D4: curated + custom ids)", () => {
             provider: "nvidia",
             modelId: "meta/llama-9-400b-instruct",
             label: "meta/llama-9-400b-instruct",
+            source: "custom",
+            featured: false,
             supportsTools: false,
             custom: true,
         });
     });
 
-    test("invalid ids resolve to undefined", () => {
+    test("invalid ids, and unknown providers without a catalog, resolve to undefined", () => {
         expect(resolveByokModel("gpt-5.4")).toBeUndefined();
         expect(resolveByokModel("ollama:llama3")).toBeUndefined();
+    });
+
+    test("OpenRouter alias ids with a leading ~ parse", () => {
+        expect(parseQualifiedModelId("openrouter:~anthropic/claude-sonnet-latest")).toEqual({
+            provider: "openrouter",
+            modelId: "~anthropic/claude-sonnet-latest",
+        });
     });
 });
 

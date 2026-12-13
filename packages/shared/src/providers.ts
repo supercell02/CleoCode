@@ -1,13 +1,24 @@
 /**
- * Bring-your-own-key provider catalog (plan: incoming features/bring-your-own-key.md).
+ * Bring-your-own-key providers (plan: incoming features/bring-your-own-key.md).
  *
- * Pure data shared by the CLI (key store, `/keys`, key checks) and the server
- * (per-request provider factory). Nothing here performs I/O.
+ * The full provider list comes from the models.dev catalog (catalog.ts). This
+ * file is the CleoCode overlay for the curated providers: verified key checks,
+ * key pages, key prefixes and env var names. `deriveProvider()` merges the
+ * two, and builds sensible defaults for every other catalog provider.
  *
+ * Ids are models.dev provider ids. Pure data + pure functions; no I/O.
  * `keyCheck.verified` is true when the endpoint was confirmed against the
- * provider's official docs; unverified checks are confirmed in Phase 7.
+ * provider's official docs.
  */
 
+import {
+    TEMPLATE_VARIABLES,
+    isValidProviderId,
+    type CatalogIndex,
+    type CatalogProvider,
+} from "./catalog";
+
+/** Providers with hand-checked overlay data (models.dev ids). */
 export const PROVIDER_IDS = [
     // Tier 1
     "openai",
@@ -20,7 +31,7 @@ export const PROVIDER_IDS = [
     "deepseek",
     // Tier 2
     "togetherai",
-    "fireworks",
+    "fireworks-ai",
     "cerebras",
     "deepinfra",
     "moonshotai",
@@ -33,23 +44,29 @@ export const PROVIDER_IDS = [
     "zai",
     "meta",
     "azure",
-    "bedrock",
-    "vertex",
-    "gateway",
+    "amazon-bedrock",
+    "google-vertex",
+    "vercel",
 ] as const;
 
-export type ProviderId = (typeof PROVIDER_IDS)[number];
+/** A provider with curated overlay data. */
+export type CuratedProviderId = (typeof PROVIDER_IDS)[number];
+
+/** Any models.dev provider id (validated against the catalog at runtime). */
+export type ProviderId = string;
 
 export type ProviderTier = 1 | 2;
 
 /** How the server builds the provider: a dedicated `@ai-sdk/*` package or `@ai-sdk/openai-compatible`. */
 export type ProviderKind = "native" | "openai-compatible";
 
-export type CredentialFieldName = "apiKey" | "region" | "resourceName";
+export type CredentialFieldName = "apiKey" | "region" | "resourceName" | "project" | "location";
 
 export type CredentialField = {
     name: CredentialFieldName;
     label: string;
+    /** The catalog base-URL template variable this field fills, e.g. `AWS_REGION`. */
+    templateVar?: string;
     /** Secret values are masked in the UI and stored in the OS keychain. */
     secret: boolean;
     pattern: RegExp;
@@ -67,6 +84,8 @@ export type KeyCheck = {
 
 export type ProviderDefinition = {
     id: ProviderId;
+    /** True when the overlay below has hand-checked data for this provider. */
+    curated?: boolean;
     label: string;
     tier: ProviderTier;
     kind: ProviderKind;
@@ -91,9 +110,13 @@ export type ProviderDefinition = {
 /** Printable ASCII without spaces; generous length bounds for every provider. */
 export const API_KEY_PATTERN = /^[\x21-\x7E]{8,512}$/;
 /** AWS region, e.g. `us-east-1`, `eu-central-2`, `us-gov-west-1`. */
-export const AWS_REGION_PATTERN = /^[a-z]{2}(-gov)?-[a-z]+-\d{1,2}$/;
+export const AWS_REGION_PATTERN = TEMPLATE_VARIABLES["amazon-bedrock"]!.AWS_REGION!;
 /** Azure resource name: 2-64 lowercase letters, digits or hyphens; becomes a subdomain. */
-export const AZURE_RESOURCE_NAME_PATTERN = /^[a-z0-9][a-z0-9-]{0,62}[a-z0-9]$/;
+export const AZURE_RESOURCE_NAME_PATTERN = TEMPLATE_VARIABLES.azure!.AZURE_RESOURCE_NAME!;
+/** Google Cloud project id. */
+export const GCP_PROJECT_PATTERN = TEMPLATE_VARIABLES["google-vertex"]!.GOOGLE_VERTEX_PROJECT!;
+/** Vertex location, e.g. `us-central1` or `global`. */
+export const GCP_LOCATION_PATTERN = TEMPLATE_VARIABLES["google-vertex"]!.GOOGLE_VERTEX_LOCATION!;
 
 const API_KEY_FIELD: CredentialField = {
     name: "apiKey",
@@ -232,7 +255,7 @@ export const PROVIDERS = [
         envVars: ["TOGETHER_AI_API_KEY", "TOGETHER_API_KEY"],
     },
     {
-        id: "fireworks",
+        id: "fireworks-ai",
         label: "Fireworks",
         tier: 2,
         kind: "native",
@@ -353,7 +376,7 @@ export const PROVIDERS = [
         sdkPackage: "@ai-sdk/zai",
         credentialFields: apiKeyOnly,
         keyPageUrl: "https://z.ai/manage-apikey/apikey-list",
-        envVars: ["ZAI_API_KEY"],
+        envVars: ["ZHIPU_API_KEY", "ZAI_API_KEY"],
     },
     {
         id: "meta",
@@ -363,7 +386,7 @@ export const PROVIDERS = [
         sdkPackage: "@ai-sdk/meta",
         credentialFields: apiKeyOnly,
         keyPageUrl: "https://llama.developer.meta.com/",
-        envVars: ["LLAMA_API_KEY", "META_API_KEY"],
+        envVars: ["META_MODEL_API_KEY", "LLAMA_API_KEY"],
     },
     {
         id: "azure",
@@ -376,6 +399,7 @@ export const PROVIDERS = [
             {
                 name: "resourceName",
                 label: "Resource name",
+                templateVar: "AZURE_RESOURCE_NAME",
                 secret: false,
                 pattern: AZURE_RESOURCE_NAME_PATTERN,
             },
@@ -385,7 +409,7 @@ export const PROVIDERS = [
         envVars: ["AZURE_API_KEY", "AZURE_OPENAI_API_KEY"],
     },
     {
-        id: "bedrock",
+        id: "amazon-bedrock",
         label: "Amazon Bedrock",
         tier: 2,
         kind: "native",
@@ -395,6 +419,7 @@ export const PROVIDERS = [
             {
                 name: "region",
                 label: "AWS region",
+                templateVar: "AWS_REGION",
                 secret: false,
                 pattern: AWS_REGION_PATTERN,
             },
@@ -404,18 +429,34 @@ export const PROVIDERS = [
         envVars: ["AWS_BEARER_TOKEN_BEDROCK"],
     },
     {
-        id: "vertex",
+        id: "google-vertex",
         label: "Google Vertex AI (express mode)",
         tier: 2,
         kind: "native",
         sdkPackage: "@ai-sdk/google-vertex",
-        credentialFields: apiKeyOnly,
+        credentialFields: [
+            API_KEY_FIELD,
+            {
+                name: "project",
+                label: "Google Cloud project",
+                templateVar: "GOOGLE_VERTEX_PROJECT",
+                secret: false,
+                pattern: GCP_PROJECT_PATTERN,
+            },
+            {
+                name: "location",
+                label: "Location",
+                templateVar: "GOOGLE_VERTEX_LOCATION",
+                secret: false,
+                pattern: GCP_LOCATION_PATTERN,
+            },
+        ],
         keyPrefixHint: "AQ.",
         keyPageUrl: "https://console.cloud.google.com/vertex-ai/studio/settings/api-keys",
         envVars: ["GOOGLE_VERTEX_API_KEY"],
     },
     {
-        id: "gateway",
+        id: "vercel",
         label: "Vercel AI Gateway",
         tier: 2,
         kind: "native",
@@ -427,15 +468,18 @@ export const PROVIDERS = [
     },
 ] as const satisfies readonly ProviderDefinition[];
 
-export function isProviderId(value: string): value is ProviderId {
+/** True for a provider with curated overlay data. */
+export function isProviderId(value: string): value is CuratedProviderId {
     return (PROVIDER_IDS as readonly string[]).includes(value);
 }
 
+/** Curated overlay entry only. Use `deriveProvider` for catalog providers. */
 export function findProvider(id: string): ProviderDefinition | undefined {
-    return PROVIDERS.find((provider) => provider.id === id);
+    const provider = PROVIDERS.find((entry) => entry.id === id);
+    return provider ? { ...provider, curated: true } : undefined;
 }
 
-export function getProvider(id: ProviderId): ProviderDefinition {
+export function getProvider(id: CuratedProviderId): ProviderDefinition {
     const provider = findProvider(id);
     if (!provider) throw new Error(`Unknown provider: ${id}`);
     return provider;
@@ -443,14 +487,96 @@ export function getProvider(id: ProviderId): ProviderDefinition {
 
 /** Env var the CLI reads as a read-only fallback when no keychain is available. */
 export function getCleoCodeKeyEnvVar(id: ProviderId): string {
-    return `CLEOCODE_${id.toUpperCase()}_API_KEY`;
+    return `CLEOCODE_${id.toUpperCase().replace(/[^A-Z0-9]/g, "_")}_API_KEY`;
+}
+
+/** models.dev env names that hold secrets (not regions, resource names, hosts...). */
+export function isSecretEnvName(name: string): boolean {
+    return /(KEY|TOKEN|SECRET|PAT)$/.test(name) && name !== "GOOGLE_APPLICATION_CREDENTIALS";
+}
+
+const TEMPLATE_FIELD: Readonly<Record<string, Omit<CredentialField, "pattern" | "templateVar">>> = {
+    AZURE_RESOURCE_NAME: { name: "resourceName", label: "Resource name", secret: false },
+    AWS_REGION: { name: "region", label: "AWS region", secret: false },
+    GOOGLE_VERTEX_PROJECT: { name: "project", label: "Google Cloud project", secret: false },
+    GOOGLE_VERTEX_LOCATION: { name: "location", label: "Location", secret: false },
+    // GOOGLE_VERTEX_ENDPOINT is derived from the location, never asked for.
+};
+
+function mostCommon<T>(values: readonly T[]): T | undefined {
+    const counts = new Map<T, number>();
+    for (const value of values) counts.set(value, (counts.get(value) ?? 0) + 1);
+    let best: T | undefined;
+    let bestCount = 0;
+    for (const [value, count] of counts) {
+        if (count > bestCount) {
+            best = value;
+            bestCount = count;
+        }
+    }
+    return best;
+}
+
+/**
+ * Full definition for a catalog provider: the curated overlay where it exists,
+ * otherwise defaults derived from models.dev (name, doc page, env names, the
+ * most common package and base URL, template fields).
+ */
+export function deriveProvider(catalogProvider: CatalogProvider): ProviderDefinition {
+    const override = findProvider(catalogProvider.id);
+    const packages = catalogProvider.models.map((model) => model.api.package);
+    const sdkPackage = mostCommon(packages) ?? "@ai-sdk/openai-compatible";
+    const urls = catalogProvider.models.map((model) => model.api.baseURL);
+    const baseURL = mostCommon(urls);
+    const templated = baseURL?.includes("${") ?? false;
+    const envVars = [
+        ...new Set([...(override?.envVars ?? []), ...catalogProvider.env.filter(isSecretEnvName)]),
+    ];
+
+    if (override) {
+        return { ...override, label: override.label, envVars };
+    }
+
+    const templateFields: CredentialField[] = Object.entries(TEMPLATE_VARIABLES[catalogProvider.id] ?? {})
+        .filter(([variable]) => variable in TEMPLATE_FIELD)
+        .map(([variable, pattern]) => ({ ...TEMPLATE_FIELD[variable]!, templateVar: variable, pattern }));
+
+    const openaiCompatible = sdkPackage === "@ai-sdk/openai-compatible";
+    const definition: ProviderDefinition = {
+        id: catalogProvider.id,
+        label: catalogProvider.name,
+        tier: 2,
+        kind: openaiCompatible ? "openai-compatible" : "native",
+        sdkPackage,
+        credentialFields: [API_KEY_FIELD, ...templateFields],
+        keyPageUrl: catalogProvider.doc ?? "https://models.dev",
+        envVars,
+    };
+    if (openaiCompatible && baseURL && !templated) {
+        definition.baseURL = baseURL;
+        // Unverified default (plan 7.3): most openai-compatible APIs list models here.
+        definition.keyCheck = bearerCheck(`${baseURL}/models`, false);
+    }
+    return definition;
+}
+
+/** Definition for any provider id: catalog-derived when a catalog is given, else the overlay. */
+export function resolveProvider(id: string, catalog?: CatalogIndex): ProviderDefinition | undefined {
+    if (!isValidProviderId(id)) return undefined;
+    const catalogProvider = catalog?.provider(id);
+    if (catalogProvider) return deriveProvider(catalogProvider);
+    return findProvider(id);
 }
 
 /** Every provider key env var (upstream names + CleoCode fallbacks), for env scrubbing. */
-export function getAllProviderKeyEnvVars(): string[] {
+export function getAllProviderKeyEnvVars(catalog?: CatalogIndex): string[] {
     const names = new Set<string>();
     for (const provider of PROVIDERS) {
         for (const name of provider.envVars) names.add(name);
+        names.add(getCleoCodeKeyEnvVar(provider.id));
+    }
+    for (const provider of catalog?.catalog.providers ?? []) {
+        for (const name of provider.env.filter(isSecretEnvName)) names.add(name);
         names.add(getCleoCodeKeyEnvVar(provider.id));
     }
     return [...names];

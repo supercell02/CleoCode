@@ -1,4 +1,5 @@
-import { findByokModel } from "./byok-models";
+import { resolveByokModel } from "./byok-models";
+import type { CatalogIndex } from "./catalog";
 import {
     RETIRED_CHAT_MODELS,
     findSupportedChatModel,
@@ -16,10 +17,14 @@ export type ChatModelPricing = {
 /**
  * Pricing lookup for usage display/aggregation (never for credit billing,
  * which only accepts SUPPORTED_CHAT_MODELS): supported, then retired platform
- * models, then curated BYOK models. Undefined means "cost n/a" (unknown model,
- * custom BYOK id, or a BYOK model without a per-token price such as NVIDIA).
+ * models, then BYOK models (catalog + overlay when a catalog is given, overlay
+ * alone otherwise). Undefined means "cost n/a": unknown model, custom id, or a
+ * BYOK model without a positive per-token price (NVIDIA trial, free tiers).
  */
-export function findChatModelPricing(modelId: string): ChatModelPricing | undefined {
+export function findChatModelPricing(
+    modelId: string,
+    catalog?: CatalogIndex,
+): ChatModelPricing | undefined {
     const platform =
         findSupportedChatModel(modelId) ??
         RETIRED_CHAT_MODELS.find((model) => model.id === modelId);
@@ -27,7 +32,7 @@ export function findChatModelPricing(modelId: string): ChatModelPricing | undefi
         return { provider: platform.provider, pricing: platform.pricing, billing: "credits" };
     }
 
-    const byok = findByokModel(modelId);
+    const byok = resolveByokModel(modelId, catalog);
     if (byok?.pricing) {
         return { provider: byok.provider, pricing: byok.pricing, billing: "byok" };
     }

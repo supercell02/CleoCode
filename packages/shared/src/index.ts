@@ -9,6 +9,34 @@ export {
     type SupportedChatModelId
 } from "./models";
 
+export {
+    MODELS_DEV_V2_URL,
+    CATALOG_SCHEMA_VERSION,
+    CATALOG_PROTOCOLS,
+    ALLOWED_PACKAGES,
+    PACKAGE_ALIASES,
+    TEMPLATE_VARIABLES,
+    PROVIDER_ID_PATTERN,
+    MODEL_ID_PATTERN,
+    isValidModelId,
+    isValidProviderId,
+    checkBaseUrl,
+    resolveAllowedPackage,
+    normalizeModelsDev,
+    isCatalog,
+    indexCatalog,
+    stringifyCatalog,
+    type Catalog,
+    type CatalogApi,
+    type CatalogCost,
+    type CatalogIndex,
+    type CatalogModel,
+    type CatalogProtocol,
+    type CatalogProvider,
+    type CatalogReasoning,
+    type NormalizeStats,
+} from "./catalog";
+
 export { findChatModelPricing, type ChatModelPricing } from "./pricing";
 
 export {
@@ -17,12 +45,18 @@ export {
     API_KEY_PATTERN,
     AWS_REGION_PATTERN,
     AZURE_RESOURCE_NAME_PATTERN,
+    GCP_PROJECT_PATTERN,
+    GCP_LOCATION_PATTERN,
     isProviderId,
+    isSecretEnvName,
     findProvider,
     getProvider,
+    deriveProvider,
+    resolveProvider,
     getCleoCodeKeyEnvVar,
     getAllProviderKeyEnvVars,
     type ProviderId,
+    type CuratedProviderId,
     type ProviderTier,
     type ProviderKind,
     type ProviderDefinition,
@@ -34,6 +68,7 @@ export {
 
 export {
     BYOK_MODELS,
+    FEATURED_MODEL_IDS,
     CUSTOM_MODEL_ID_PATTERN,
     toQualifiedModelId,
     parseQualifiedModelId,
@@ -42,9 +77,9 @@ export {
     findByokModel,
     resolveByokModel,
     getByokModelsForProvider,
+    listProviderModels,
     type ByokModelDefinition,
     type ByokModel,
-    type CustomByokModel,
     type ResolvedByokModel,
 } from "./byok-models";
 

@@ -1,5 +1,13 @@
 /**
- * Curated bring-your-own-key model catalog + qualified-id helpers (BYOK Phase 1.2).
+ * Bring-your-own-key models: qualified-id helpers, the CleoCode model overlay,
+ * and resolution against the models.dev catalog (BYOK Phase 1 + 1b.4).
+ *
+ * Resolution order for `provider:modelId`:
+ *   1. models.dev catalog entry, with the curated overlay below applied on top
+ *      (overlay fields win: verified prices, NVIDIA body extras, tool flags);
+ *   2. curated entry alone (no catalog loaded yet, or the model left models.dev);
+ *   3. custom id (decision D4): unpriced, tool-less.
+ * Curated entries are also the "featured" models shown first in the picker.
  *
  * BYOK model ids are qualified as `provider:modelId` (split on the FIRST colon,
  * so model ids may contain colons, e.g. Bedrock `...-v1:0`). Platform models
@@ -14,11 +22,18 @@
  * no per-token price, so its entries have no `pricing`.
  */
 
+import {
+    isValidModelId,
+    isValidProviderId,
+    type CatalogApi,
+    type CatalogIndex,
+    type CatalogModel,
+} from "./catalog";
 import { SUPPORTED_CHAT_MODELS, type ModelPricing } from "./models";
-import { isProviderId, type ProviderId } from "./providers";
+import { isProviderId, type CuratedProviderId, type ProviderId } from "./providers";
 
 export type ByokModelDefinition = {
-    provider: ProviderId;
+    provider: CuratedProviderId;
     /** The provider's own model id, sent in the request body. */
     modelId: string;
     label: string;
@@ -43,23 +58,40 @@ export type ByokModelDefinition = {
     note?: string;
 };
 
+/** A curated overlay entry with its qualified id. */
 export type ByokModel = ByokModelDefinition & {
     /** Qualified id: `provider:modelId`. */
     id: string;
     custom: false;
 };
 
-export type CustomByokModel = {
+/** What the server and the picker use: one shape for every source. */
+export type ResolvedByokModel = {
     id: string;
     provider: ProviderId;
     modelId: string;
     label: string;
-    pricing?: undefined;
-    supportsTools: false;
-    custom: true;
+    source: "catalog" | "curated" | "custom";
+    /** In the curated overlay: shown first in the picker. */
+    featured: boolean;
+    custom: boolean;
+    supportsTools: boolean;
+    /** Undefined: price unknown or zero (shown as "cost n/a"). */
+    pricing?: ModelPricing;
+    reasoningEfforts?: readonly string[];
+    bodyExtras?: Readonly<Record<string, unknown>>;
+    streamUsage?: boolean;
+    preserveReasoning?: boolean;
+    contextWindow?: number;
+    maxOutputTokens?: number;
+    /** From the catalog: how the server calls this model. */
+    api?: CatalogApi;
+    reasoningField?: string;
+    maxTokensField?: string;
+    vision?: boolean;
+    status?: "alpha" | "beta";
+    note?: string;
 };
-
-export type ResolvedByokModel = ByokModel | CustomByokModel;
 
 const VERIFIED = "2026-12-13";
 
@@ -337,15 +369,14 @@ export const BYOK_MODELS: readonly ByokModel[] = CURATED.map((model) => ({
     custom: false as const,
 }));
 
-/**
- * Provider model id rules for custom ids: starts alphanumeric, then letters,
- * digits and `. _ - / : @`, at most 200 chars. Blocks whitespace, `?`, `#`,
- * `..` traversal and control characters.
- */
-export const CUSTOM_MODEL_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._\-/:@]{0,199}$/;
+/** Ids of the curated models, in display order. */
+export const FEATURED_MODEL_IDS: readonly string[] = BYOK_MODELS.map((model) => model.id);
+
+/** @deprecated use MODEL_ID_PATTERN from catalog.ts; kept for existing imports. */
+export { MODEL_ID_PATTERN as CUSTOM_MODEL_ID_PATTERN } from "./catalog";
 
 export function isValidProviderModelId(modelId: string): boolean {
-    return CUSTOM_MODEL_ID_PATTERN.test(modelId) && !modelId.includes("..");
+    return isValidModelId(modelId);
 }
 
 /** Split `provider:modelId` on the first colon. Null when it is not a valid BYOK id. */
@@ -357,38 +388,137 @@ export function parseQualifiedModelId(
 
     const provider = id.slice(0, separator);
     const modelId = id.slice(separator + 1);
-    if (!isProviderId(provider) || !isValidProviderModelId(modelId)) return null;
+    if (!isValidProviderId(provider) || !isValidModelId(modelId)) return null;
 
     return { provider, modelId };
 }
 
+/** Syntactic check only; platform ids never contain a colon. */
 export function isByokModelId(id: string): boolean {
     return parseQualifiedModelId(id) !== null;
 }
 
-/** Curated entry only. */
+/** Curated overlay entry only. */
 export function findByokModel(id: string): ByokModel | undefined {
     return BYOK_MODELS.find((model) => model.id === id);
 }
 
-/** Curated entry, or a custom (unpriced, tool-less) entry for any valid qualified id. */
-export function resolveByokModel(id: string): ResolvedByokModel | undefined {
-    const curated = findByokModel(id);
-    if (curated) return curated;
+function positivePricing(model: CatalogModel): ModelPricing | undefined {
+    const cost = model.cost;
+    if (!cost || (cost.input <= 0 && cost.output <= 0)) return undefined;
+    return { inputUsdPerMillionTokens: cost.input, outputUsdPerMillionTokens: cost.output };
+}
 
-    const parsed = parseQualifiedModelId(id);
-    if (!parsed) return undefined;
+function fromCatalog(
+    provider: string,
+    model: CatalogModel,
+    overlay: ByokModel | undefined,
+): ResolvedByokModel {
+    const resolved: ResolvedByokModel = {
+        id: toQualifiedModelId(provider, model.id),
+        provider,
+        modelId: model.id,
+        label: model.name,
+        source: "catalog",
+        featured: overlay !== undefined,
+        custom: false,
+        supportsTools: model.tools,
+        pricing: positivePricing(model),
+        reasoningEfforts: model.reasoning?.efforts,
+        contextWindow: model.limit?.context,
+        maxOutputTokens: model.limit?.output,
+        api: model.api,
+        reasoningField: model.reasoningField,
+        maxTokensField: model.maxTokensField,
+        vision: model.vision,
+        status: model.status,
+    };
+    if (!overlay) return resolved;
 
+    // Overlay wins wherever it says something.
     return {
-        id: toQualifiedModelId(parsed.provider, parsed.modelId),
-        provider: parsed.provider,
-        modelId: parsed.modelId,
-        label: parsed.modelId,
-        supportsTools: false,
-        custom: true,
+        ...resolved,
+        label: overlay.label,
+        supportsTools: overlay.supportsTools,
+        pricing: overlay.pricing ?? resolved.pricing,
+        reasoningEfforts: overlay.reasoningEfforts ?? resolved.reasoningEfforts,
+        bodyExtras: overlay.bodyExtras,
+        streamUsage: overlay.streamUsage,
+        preserveReasoning: overlay.preserveReasoning,
+        contextWindow: overlay.contextWindow ?? resolved.contextWindow,
+        note: overlay.note,
     };
 }
 
+function fromOverlay(overlay: ByokModel): ResolvedByokModel {
+    return {
+        id: overlay.id,
+        provider: overlay.provider,
+        modelId: overlay.modelId,
+        label: overlay.label,
+        source: "curated",
+        featured: true,
+        custom: false,
+        supportsTools: overlay.supportsTools,
+        pricing: overlay.pricing,
+        reasoningEfforts: overlay.reasoningEfforts,
+        bodyExtras: overlay.bodyExtras,
+        streamUsage: overlay.streamUsage,
+        preserveReasoning: overlay.preserveReasoning,
+        contextWindow: overlay.contextWindow,
+        note: overlay.note,
+    };
+}
+
+/**
+ * Resolve a qualified BYOK id: catalog (+ overlay), then overlay, then a
+ * custom id. A custom id needs a provider the catalog knows, or a curated
+ * provider when no catalog is loaded.
+ */
+export function resolveByokModel(id: string, catalog?: CatalogIndex): ResolvedByokModel | undefined {
+    const parsed = parseQualifiedModelId(id);
+    if (!parsed) return undefined;
+
+    const qualified = toQualifiedModelId(parsed.provider, parsed.modelId);
+    const overlay = findByokModel(qualified);
+    const entry = catalog?.model(qualified);
+    if (entry) return fromCatalog(entry.provider.id, entry.model, overlay);
+    if (overlay) return fromOverlay(overlay);
+
+    const providerKnown = catalog ? catalog.provider(parsed.provider) !== undefined : isProviderId(parsed.provider);
+    if (!providerKnown) return undefined;
+
+    return {
+        id: qualified,
+        provider: parsed.provider,
+        modelId: parsed.modelId,
+        label: parsed.modelId,
+        source: "custom",
+        featured: false,
+        custom: true,
+        supportsTools: false,
+    };
+}
+
+/** Curated overlay models for one provider. */
 export function getByokModelsForProvider(provider: ProviderId): ByokModel[] {
     return BYOK_MODELS.filter((model) => model.provider === provider);
+}
+
+/**
+ * Every model for one provider: catalog models (overlay applied) plus curated
+ * models missing from the catalog. Featured first, then by label.
+ */
+export function listProviderModels(provider: ProviderId, catalog?: CatalogIndex): ResolvedByokModel[] {
+    const result = new Map<string, ResolvedByokModel>();
+    for (const model of catalog?.provider(provider)?.models ?? []) {
+        const qualified = toQualifiedModelId(provider, model.id);
+        result.set(qualified, fromCatalog(provider, model, findByokModel(qualified)));
+    }
+    for (const overlay of getByokModelsForProvider(provider)) {
+        if (!result.has(overlay.id)) result.set(overlay.id, fromOverlay(overlay));
+    }
+    return [...result.values()].sort(
+        (a, b) => Number(b.featured) - Number(a.featured) || a.label.localeCompare(b.label),
+    );
 }
