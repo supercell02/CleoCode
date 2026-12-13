@@ -18,6 +18,7 @@ import { formatUsd } from "../lib/usage-format";
 import { parseByokError } from "../lib/model-selection";
 import { setKeyStatus } from "../lib/key-store";
 import { parseQualifiedModelId } from "@CleoCode/shared";
+import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 
 type SessionData = InferResponseType<(typeof apiClient.sessions)[":id"]["$get"], 200>;
 
@@ -32,9 +33,29 @@ const sessionLocationSchema = z.object({
     .optional(),
 });
 
+/**
+ * The last reply is still being worked on: streaming, or between requests of
+ * the agent loop (a local tool is running, or its result is about to be sent).
+ * Exported for tests.
+ */
+export function isReplyInProgress(messages: Message[], status: string): boolean {
+  const last = messages.at(-1);
+  if (last?.role !== "assistant") return false;
+  if (status === "submitted" || status === "streaming") return true;
+  if (status === "error") return false;
+  const toolParts = last.parts.filter((part) => part.type === "dynamic-tool" || part.type.startsWith("tool-"));
+  const waiting = toolParts.some((part) => {
+    const state = (part as { state?: string }).state;
+    return state === "input-streaming" || state === "input-available";
+  });
+  return waiting || lastAssistantMessageIsCompleteWithToolCalls({ messages });
+}
+
 function ChatMessage(
-  { msg }:{
-    msg: Message
+  { msg, streaming = false }:{
+    msg: Message;
+    /** The reply being generated right now: tool calls are shown only then. */
+    streaming?: boolean;
   }
 ){
   if (msg.role === "user") {
@@ -51,7 +72,7 @@ function ChatMessage(
      mode={msg.metadata?.mode ?? "BUILD"}
      durationMs={msg.metadata?.durationMs}
      usage={msg.metadata?.usage}
-     streaming={false}
+     streaming={streaming}
   />);
 };
 
@@ -144,8 +165,12 @@ session: SessionData }) {
       interruptible={status === "submitted" || status === "streaming"}
       usage={sessionUsage}
     >
-      {messages.map((msg) => (
-        <ChatMessage key={msg.id} msg={msg} />
+      {messages.map((msg, index) => (
+        <ChatMessage
+          key={msg.id}
+          msg={msg}
+          streaming={index === messages.length - 1 && isReplyInProgress(messages, status)}
+        />
       ))}
       {error && <ErrorMessage message={byokError?.message ?? error.message} />}
     </SessionShell>

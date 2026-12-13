@@ -17,17 +17,19 @@ configureKeyStoreForTests({ backend, dir });
 setModelConfigFileForTests(join(dir, "config.json"));
 afterAll(() => rmSync(dir, { recursive: true, force: true }));
 
-function WithModel({ model }: { model: string }) {
+const SOME_USAGE = { totalTokens: 12_400, costUsd: 0.042, unpricedTokens: 500 };
+
+function WithModel({ model, usage }: { model: string; usage: typeof SOME_USAGE | null }) {
     const { setModel } = usePromptConfig();
     useEffect(() => setModel(model), [model, setModel]);
-    return <StatusBar usage={{ totalTokens: 12_400, costUsd: 0.042, unpricedTokens: 500 }} />;
+    return <StatusBar usage={usage} />;
 }
 
-async function render(model: string) {
+async function render(model: string, usage: typeof SOME_USAGE | null = SOME_USAGE) {
     const { renderOnce, captureCharFrame, renderer } = await testRender(
         <ThemeProvider>
             <PromptConfigProvider>
-                <WithModel model={model} />
+                <WithModel model={model} usage={usage} />
             </PromptConfigProvider>
         </ThemeProvider>,
         { width: 100, height: 3 },
@@ -40,9 +42,10 @@ async function render(model: string) {
     return frame;
 }
 
-test("BUILD + model without tools: hint next to the model; usage still fits", async () => {
+test("model without tools: no hint in the bar; usage still fits", async () => {
     const frame = await render("nvidia:someone/custom-model");
-    expect(frame).toContain("Build › nvidia:someone/custom-model no tools (text only)");
+    expect(frame).toContain("Build › nvidia:someone/custom-model");
+    expect(frame).not.toContain("no tools");
     expect(frame).toContain("12.4k tok ($0.0420 + n/a)");
 });
 
@@ -50,4 +53,13 @@ test("platform model: no hint", async () => {
     const frame = await render("gpt-5.4");
     expect(frame).toContain("Build › gpt-5.4");
     expect(frame).not.toContain("no tools");
+});
+
+test("new session (no usage yet): no token / cost total", async () => {
+    for (const usage of [null, { totalTokens: 0, costUsd: 0, unpricedTokens: 0 }]) {
+        const frame = await render("gpt-5.4", usage);
+        expect(frame).toContain("Build › gpt-5.4");
+        expect(frame).not.toContain("tok");
+        expect(frame).not.toContain("$");
+    }
 });
