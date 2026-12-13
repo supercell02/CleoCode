@@ -1,4 +1,5 @@
 import { useMemo } from "react";
+import { resolveMentions, type MentionProblem } from "../lib/file-mentions";
 import { useChat as useAiChat } from "@ai-sdk/react";
 import {
   DefaultChatTransport,
@@ -239,14 +240,24 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
     status: chat.status,
     error: chat.error,
     sessionUsage,
-    submit: (params: { userText: string; mode:ModeType; model: string }) => {
-        return chat.sendMessage({
-            text: params.userText,
+    /**
+     * Sends the user's text plus one text part per `@path` mention (the file
+     * or folder contents). Mention problems are returned before the reply
+     * streams, so the caller can show them right away.
+     */
+    submit: async (params: { userText: string; mode:ModeType; model: string }): Promise<MentionProblem[]> => {
+        const { attachments, problems } = await resolveMentions(params.userText);
+        void chat.sendMessage({
+            parts: [
+                { type: "text", text: params.userText },
+                ...attachments.map((attachment) => ({ type: "text" as const, text: attachment.text })),
+            ],
             metadata: {
                 mode: params.mode,
                 model: params.model,
             },
-        })
+        });
+        return problems;
     },
     abort: chat.stop,
     interrupt: chat.stop,

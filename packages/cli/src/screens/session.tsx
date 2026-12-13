@@ -18,6 +18,7 @@ import { formatUsd } from "../lib/usage-format";
 import { parseByokError } from "../lib/model-selection";
 import { setKeyStatus } from "../lib/key-store";
 import { parseQualifiedModelId } from "@CleoCode/shared";
+import { attachmentPath } from "../lib/file-mentions";
 import { lastAssistantMessageIsCompleteWithToolCalls } from "ai";
 
 type SessionData = InferResponseType<(typeof apiClient.sessions)[":id"]["$get"], 200>;
@@ -59,11 +60,11 @@ function ChatMessage(
   }
 ){
   if (msg.role === "user") {
-    const text = msg.parts
-      .filter((p) => p.type === "text")
-      .map((p) => p.text)
-      .join("");
-    return <UserMessage message={text} mode={msg.metadata?.mode ?? "BUILD"} />;
+    const texts = msg.parts.filter((p) => p.type === "text").map((p) => p.text);
+    // `@path` attachments are extra text parts: show their paths, not contents.
+    const attached = texts.map(attachmentPath).filter((path): path is string => path != null);
+    const text = texts.filter((t) => attachmentPath(t) == null).join("");
+    return <UserMessage message={text} mode={msg.metadata?.mode ?? "BUILD"} attachments={attached} />;
   }
 
   return (<BotMessage 
@@ -97,6 +98,18 @@ session: SessionData }) {
 
   const { mode, model } = usePromptConfig();
   const toast = useToast();
+
+  // Sends, then reports @mentions that could not be attached.
+  const send = (userText: string, sendMode: ModeType, sendModel: string) => {
+    void submit({ userText, mode: sendMode, model: sendModel }).then((problems) => {
+      if (problems.length === 0) return;
+      toast.show({
+        variant: "info",
+        duration: 7000,
+        message: problems.map((problem) => `@${problem.path} ${problem.reason}.`).join(" "),
+      });
+    });
+  };
 
   // Warn once when the running total crosses the threshold during this visit.
   // Seeded with the loaded total so reopening an already-expensive session
@@ -151,16 +164,12 @@ session: SessionData }) {
   useEffect(() => {
     if (!initialPrompt || hasSubmittedInitialPromptRef.current) return;
     hasSubmittedInitialPromptRef.current = true;
-    void submit({
-      userText: initialPrompt.message,
-      mode: initialPrompt.mode,
-      model: initialPrompt.model
-    });
+    send(initialPrompt.message, initialPrompt.mode, initialPrompt.model);
   },[initialPrompt, submit])
 
   return (
     <SessionShell
-      onSubmit={(text) => submit({ userText: text, mode: mode, model: model })}
+      onSubmit={(text) => send(text, mode, model)}
       loading={status === "submitted" || status === "streaming"}
       interruptible={status === "submitted" || status === "streaming"}
       usage={sessionUsage}
