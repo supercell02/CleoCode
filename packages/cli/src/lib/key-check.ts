@@ -52,8 +52,14 @@ export function fillKeyCheckUrl(
 }
 
 /** Map the check's HTTP status to a key status (pure; tested). */
-export function keyStatusFromHttp(status: number, label: string): KeyCheckResult {
-    if (status >= 200 && status < 300) return { status: "valid", httpStatus: status, message: `${label} accepted the key.` };
+export function keyStatusFromHttp(
+    status: number,
+    label: string,
+    acceptedStatuses: readonly number[] = [],
+): KeyCheckResult {
+    if ((status >= 200 && status < 300) || acceptedStatuses.includes(status)) {
+        return { status: "valid", httpStatus: status, message: `${label} accepted the key.` };
+    }
     if (status === 401 || status === 403) {
         return { status: "invalid", httpStatus: status, message: `${label} rejected the key (HTTP ${status}).` };
     }
@@ -93,15 +99,38 @@ export async function checkProviderKey(
         return { status: "unchecked", message: "This provider's key check needs more details; skipped." };
     }
 
-    try {
+    const send = async (withKey: boolean) => {
         const response = await fetchImpl(url, {
             method: check.method,
-            headers: { Accept: "application/json", ...check.headers, ...authHeaders(check, apiKey) },
+            headers: {
+                Accept: "application/json",
+                ...(check.body ? { "Content-Type": "application/json" } : {}),
+                ...check.headers,
+                ...(withKey ? authHeaders(check, apiKey) : {}),
+            },
+            ...(check.body ? { body: check.body } : {}),
             redirect: "error",
             signal: AbortSignal.timeout(KEY_CHECK_TIMEOUT_MS),
         });
         await response.body?.cancel().catch(() => undefined);
-        return keyStatusFromHttp(response.status, provider.label);
+        return keyStatusFromHttp(response.status, provider.label, check.acceptedStatuses);
+    };
+
+    try {
+        const result = await send(true);
+        if (result.status !== "valid") return result;
+        // Control: some endpoints (NVIDIA and OpenRouter /models) answer 200
+        // without any key, so "accepted" would mean nothing. Same request,
+        // no key: if that is "accepted" too, the key wasn't really checked.
+        const control = await send(false);
+        if (control.status === "valid") {
+            return {
+                status: "unchecked",
+                httpStatus: result.httpStatus,
+                message: `${provider.label} doesn't check keys on this endpoint; the key will be confirmed on your first message.`,
+            };
+        }
+        return result;
     } catch (error) {
         const timedOut = error instanceof Error && (error.name === "TimeoutError" || error.name === "AbortError");
         return {

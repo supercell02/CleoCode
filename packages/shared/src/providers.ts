@@ -75,7 +75,14 @@ export type CredentialField = {
 export type KeyCheckAuth = "bearer" | "x-api-key" | "x-goog-api-key" | "api-key";
 
 export type KeyCheck = {
-    method: "GET";
+    method: "GET" | "POST";
+    /** JSON body for POST checks. */
+    body?: string;
+    /**
+     * Extra HTTP statuses that mean "key accepted" (besides 2xx), for checks
+     * that send a deliberately invalid request to avoid spending tokens.
+     */
+    acceptedStatuses?: readonly number[];
     /** May contain `${VAR}` for a credential field's `templateVar` (filled from validated values). */
     url: string;
     auth: KeyCheckAuth;
@@ -101,6 +108,11 @@ export type ProviderDefinition = {
     keyPageUrl: string;
     /** Zero-token request that proves a key works. Absent: validated on first chat request. */
     keyCheck?: KeyCheck;
+    /**
+     * OpenAI-style `GET …/models` list (bearer auth), used to warn about custom
+     * model ids. Defaults to the key check URL when that is a GET `/models`.
+     */
+    modelsUrl?: string;
     /**
      * Environment variables that hold this provider's key in common tooling.
      * The CLI strips them from the `bash` tool's child environment.
@@ -191,7 +203,19 @@ export const PROVIDERS = [
         credentialFields: apiKeyOnly,
         keyPrefixHint: "nvapi-",
         keyPageUrl: "https://build.nvidia.com/settings",
-        keyCheck: bearerCheck("https://integrate.api.nvidia.com/v1/models", true),
+        // Not GET /v1/models: it answers 200 to any key, even none (checked
+        // 2026-12-13). A chat request with no messages is authenticated first
+        // (bad key → 403 "Authorization failed", no key → 401) and then fails
+        // validation (400/422) without generating a token.
+        modelsUrl: "https://integrate.api.nvidia.com/v1/models",
+        keyCheck: {
+            method: "POST",
+            url: "https://integrate.api.nvidia.com/v1/chat/completions",
+            body: JSON.stringify({ model: "moonshotai/kimi-k3.1-pro", messages: [], max_tokens: 1 }),
+            acceptedStatuses: [400, 422],
+            auth: "bearer",
+            verified: true,
+        },
         envVars: ["NVIDIA_API_KEY", "NGC_API_KEY"],
     },
     {

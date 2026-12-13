@@ -156,17 +156,46 @@ describe("key check", () => {
 
     test("sends the key with the provider's auth style, refuses redirects", async () => {
         const seen: { url: string; headers: Headers; redirect?: RequestRedirect }[] = [];
+        // A real API: 200 with a key, 401 without.
         const fetchImpl = (async (url: string, init: RequestInit) => {
-            seen.push({ url, headers: new Headers(init.headers), redirect: init.redirect });
-            return new Response("{}", { status: 200 });
+            const headers = new Headers(init.headers);
+            seen.push({ url, headers, redirect: init.redirect });
+            const authed = headers.has("authorization") || headers.has("x-api-key");
+            return new Response("{}", { status: authed ? 200 : 401 });
         }) as unknown as typeof fetch;
 
-        expect((await checkProviderKey(findProvider("nvidia")!, KEY, fetchImpl)).status).toBe("valid");
-        expect(seen[0]).toMatchObject({ url: "https://integrate.api.nvidia.com/v1/models", redirect: "error" });
-        expect(seen[0]!.headers.get("authorization")).toBe(`Bearer ${KEY}`);
+        expect((await checkProviderKey(findProvider("openai")!, "sk-test-key-1234567890", fetchImpl)).status).toBe("valid");
+        expect(seen[0]).toMatchObject({ url: "https://api.openai.com/v1/models", redirect: "error" });
+        expect(seen[0]!.headers.get("authorization")).toBe("Bearer sk-test-key-1234567890");
+        expect(seen[1]!.headers.get("authorization")).toBeNull(); // the no-key control
 
+        seen.length = 0;
         await checkProviderKey(findProvider("anthropic")!, "sk-ant-test-1234567890", fetchImpl);
-        expect(seen[1]!.headers.get("x-api-key")).toBe("sk-ant-test-1234567890");
+        expect(seen[0]!.headers.get("x-api-key")).toBe("sk-ant-test-1234567890");
+    });
+
+    test("endpoint that answers 200 without any key → unchecked, not a false 'valid'", async () => {
+        const open = (async () => new Response("{}", { status: 200 })) as unknown as typeof fetch;
+        const result = await checkProviderKey(findProvider("openai")!, "sk-test-key-1234567890", open);
+        expect(result.status).toBe("unchecked");
+        expect(result.message).toContain("first message");
+    });
+
+    test("NVIDIA: authenticated chat request with no messages (no tokens); 403 = bad key", async () => {
+        const seen: { url: string; method?: string; body?: string; auth: string | null }[] = [];
+        let keyStatus = 400; // NVIDIA with an accepted key: validation error, nothing generated
+        const nvidia = (async (url: string, init: RequestInit) => {
+            const auth = new Headers(init.headers).get("authorization");
+            seen.push({ url, method: init.method, body: init.body as string, auth });
+            return new Response("{}", { status: auth ? keyStatus : 401 });
+        }) as unknown as typeof fetch;
+
+        expect((await checkProviderKey(findProvider("nvidia")!, KEY, nvidia)).status).toBe("valid");
+        expect(seen[0]).toMatchObject({ url: "https://integrate.api.nvidia.com/v1/chat/completions", method: "POST" });
+        expect(JSON.parse(seen[0]!.body!)).toMatchObject({ messages: [] });
+
+        keyStatus = 403; // "Authorization failed"
+        expect((await checkProviderKey(findProvider("nvidia")!, KEY, nvidia)).status).toBe("invalid");
     });
 
     test("network failure → unreachable; no key check → unchecked", async () => {
@@ -225,8 +254,10 @@ describe("templated key checks (BYOK 7.3)", () => {
     function recorder(status: number) {
         const calls: { url: string; headers: Headers }[] = [];
         const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
-            calls.push({ url: String(input), headers: new Headers(init?.headers) });
-            return new Response("{}", { status });
+            const headers = new Headers(init?.headers);
+            calls.push({ url: String(input), headers });
+            // Like Azure: the no-key control is refused.
+            return new Response("{}", { status: headers.has("api-key") ? status : 401 });
         }) as typeof fetch;
         return { calls, fetchImpl };
     }

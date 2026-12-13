@@ -1,3 +1,4 @@
+import type { KeyCheck } from "./providers";
 import { describe, expect, test } from "bun:test";
 
 import {
@@ -42,12 +43,18 @@ describe("provider catalog", () => {
         }
     });
 
-    test("key checks are https GETs", () => {
+    test("key checks are https; only POST checks carry a body and use no tokens", () => {
         for (const provider of PROVIDERS) {
-            const check = (provider as { keyCheck?: { method: string; url: string } }).keyCheck;
+            const check = (provider as { keyCheck?: KeyCheck }).keyCheck;
             if (!check) continue;
-            expect(check.method).toBe("GET");
             expect(check.url).toStartWith("https://");
+            if (check.method === "POST") {
+                // A deliberately invalid request: authenticated, then rejected before generating.
+                expect(JSON.parse(check.body!)).toMatchObject({ messages: [] });
+                expect(check.acceptedStatuses?.length).toBeGreaterThan(0);
+            } else {
+                expect(check.body).toBeUndefined();
+            }
         }
     });
 

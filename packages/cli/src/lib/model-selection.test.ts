@@ -13,7 +13,7 @@ import {
     normalizeModelsDev,
 } from "@CleoCode/shared";
 
-import { prepareChatRequest, type Message } from "../hooks/use-chat";
+import { outdatedServerError, prepareChatRequest, type Message } from "../hooks/use-chat";
 import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } from "./key-store";
 import { lacksTools,
     ByokError,
@@ -227,5 +227,24 @@ describe("lacksTools (BUILD warning)", () => {
         expect(lacksTools(tierB!.id, undefined)).toBe(true);
         const withTools = BYOK_MODELS.find((model) => model.supportsTools)!;
         expect(lacksTools(withTools.id, undefined)).toBe(false);
+    });
+});
+
+describe("outdated server (pre-BYOK) rejecting provider:model ids", () => {
+    const body = (model: string) => JSON.stringify({ id: "s", mode: "PLAN", model, messages: [] });
+    const zodMessage = '[{"code":"custom","path":["model"],"message":"Unsupported model"}]';
+
+    test("BYOK id + 400 Unsupported model → explains the server is too old", () => {
+        const error = outdatedServerError(400, zodMessage, body("nvidia:moonshotai/kimi-k3.1-pro"), "http://localhost:3000");
+        expect(error?.code).toBe("byok_server_outdated");
+        expect(error?.message).toContain("http://localhost:3000");
+        expect(error?.message).toMatch(/Restart/);
+    });
+
+    test("platform ids and other errors are left alone", () => {
+        expect(outdatedServerError(400, zodMessage, body("gpt-5.4"), "x")).toBeNull();
+        expect(outdatedServerError(422, zodMessage, body("nvidia:m"), "x")).toBeNull();
+        expect(outdatedServerError(400, "Bad mode", body("nvidia:m"), "x")).toBeNull();
+        expect(outdatedServerError(400, zodMessage, undefined, "x")).toBeNull();
     });
 });

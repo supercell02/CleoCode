@@ -95,6 +95,8 @@ Some models cannot call tools. These include custom ids, which are always sent w
 | `<provider> timed out` / `Could not reach <provider>` | Network problem or provider outage | Try again; check the provider's status page |
 | `This provider needs region / resourceName` | Azure or Bedrock key saved without the extra field | `/keys` → the provider → **Set key** again |
 | `No system keychain is available to store the key.` | Linux without a Secret Service (headless, WSL, containers) | Install and unlock `gnome-keyring` or KeePassXC with Secret Service, or set `CLEOCODE_<PROVIDER>_API_KEY` in your environment |
+| `The CleoCode server at … doesn't support your own keys` | The server is an older build (or a dev server started before this branch, which `bun --hot` doesn't fully reload) | Restart `bun run dev:server`, or deploy the new server |
+| NVIDIA: `rejected your key` although `/keys` once said valid | Before this fix, NVIDIA's check used `/v1/models`, which accepts any key | `/keys` → NVIDIA → **Check** (now a real check). If it says rejected, create a new key at build.nvidia.com |
 | The key check says `unchecked` | The provider has no free check endpoint, or needs more details | Fine: the key is confirmed on your first message |
 
 ## Model catalog

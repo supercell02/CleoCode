@@ -36,7 +36,7 @@ import {
   isKnownByokModel,
   resolveByokChatModel,
 } from "../lib/byok";
-import { formatByokStreamError, mapByokProviderError, redactSecrets } from "../lib/byok-errors";
+import { formatByokStreamError, mapByokProviderError, providerHttpStatus, redactSecrets } from "../lib/byok-errors";
 import { byokChatLimiter } from "../lib/rate-limit";
 import { getCatalogIndex } from "../lib/catalog";
 
@@ -214,7 +214,12 @@ const app = new Hono<AuthenticatedEnv>().post(
         // Replaces the default console.error(error): never log raw provider errors for BYOK.
         if (target.billing === "byok") {
           const mapped = mapByokProviderError(error, target.providerLabel, knownSecrets);
-          console.warn("BYOK provider error", { provider: target.resolved.provider, code: mapped.code });
+          // Code + HTTP status only (the message may quote provider text).
+          console.warn("BYOK provider error", {
+            provider: target.resolved.provider,
+            code: mapped.code,
+            httpStatus: providerHttpStatus(error),
+          });
           return;
         }
         console.error(error);

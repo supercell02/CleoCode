@@ -29,8 +29,10 @@ const checked: string[] = [];
 beforeAll(() => {
     configureKeyStoreForTests({ backend, dir });
     globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
-        checked.push(`${String(url)} ${new Headers(init?.headers).get("authorization")}`);
-        return new Response("{}", { status: 200 });
+        const auth = new Headers(init?.headers).get("authorization");
+        checked.push(`${String(url)} ${auth}`);
+        // Like NVIDIA's key check: accepted key → 400 (no messages), no key → 401.
+        return new Response("{}", { status: auth ? 400 : 401 });
     }) as typeof fetch;
 });
 
@@ -99,7 +101,7 @@ test("/keys: search, enter a pasted key, check it, save it, never show it", asyn
 
     expect(vault.get("byok:nvidia")).toBe(KEY);
     expect(getKeyEntry("nvidia")).toMatchObject({ source: "keychain", hint: "9z8y", status: "valid" });
-    expect(checked).toContain(`https://integrate.api.nvidia.com/v1/models Bearer ${KEY}`);
+    expect(checked).toContain(`https://integrate.api.nvidia.com/v1/chat/completions Bearer ${KEY}`);
     expect(screen).toContain("••••9z8y");
 
     if (process.env.PRINT_FRAMES) await Bun.write(process.env.PRINT_FRAMES, frames.join("\n" + "=".repeat(100) + "\n"));

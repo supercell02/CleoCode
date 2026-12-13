@@ -81,6 +81,19 @@ function providerDetail(error: APICallError): string {
     return error.message;
 }
 
+/**
+ * Some providers answer a bad key with 403 instead of 401. NVIDIA sends
+ * `403 {"detail":"Authorization failed"}` for an invalid or revoked key
+ * (checked 2026-12-13), which would otherwise read as "no access to this model".
+ */
+const KEY_REJECTED_403 = /authori[sz]ation failed|invalid[\s_-]*(api[\s_-]*)?key|incorrect[\s_-]*api[\s_-]*key|api[\s_-]*key[\s_-]*(is\s+)?(invalid|not valid|expired|revoked)|unauthori[sz]ed|unauthenticated/i;
+
+/** The provider's HTTP status behind an error (retries unwrapped), for logs. */
+export function providerHttpStatus(error: unknown): number | undefined {
+    const cause = unwrap(error);
+    return APICallError.isInstance(cause) ? cause.statusCode : undefined;
+}
+
 /** Map any error from a BYOK provider call to a code, status and safe message. */
 export function mapByokProviderError(
     error: unknown,
@@ -94,7 +107,7 @@ export function mapByokProviderError(
         const status = cause.statusCode;
         const detail = safe(providerDetail(cause));
         switch (true) {
-            case status === 401:
+            case status === 401 || (status === 403 && KEY_REJECTED_403.test(detail)):
                 return {
                     code: "byok_invalid_key",
                     status: 422,

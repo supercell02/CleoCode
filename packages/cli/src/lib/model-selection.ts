@@ -208,8 +208,11 @@ export async function checkCustomModelListed(
     modelId: string,
     fetchImpl: typeof fetch = fetch,
 ): Promise<string | null> {
-    const url = provider.keyCheck?.url;
-    if (!url || !/\/models$/.test(url) || provider.keyCheck?.auth !== "bearer") return null;
+    const check = provider.keyCheck;
+    const url =
+        provider.modelsUrl ??
+        (check?.method === "GET" && check.auth === "bearer" && /\/models$/.test(check.url) ? check.url : undefined);
+    if (!url) return null;
     try {
         const response = await fetchImpl(url, {
             headers: { Authorization: `Bearer ${apiKey}`, Accept: "application/json" },

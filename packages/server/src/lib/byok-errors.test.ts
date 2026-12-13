@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { APICallError, RetryError } from "ai";
 
-import { formatByokStreamError, mapByokProviderError, redactSecrets } from "./byok-errors";
+import { providerHttpStatus, formatByokStreamError, mapByokProviderError, redactSecrets } from "./byok-errors";
 
 function apiError(statusCode: number, responseBody = '{"error":{"message":"detail from provider"}}') {
     return new APICallError({ message: "failed", url: "https://api.example.com", requestBodyValues: {}, statusCode, responseBody });
@@ -51,6 +51,31 @@ describe("mapByokProviderError", () => {
         expect(mapped.message).not.toContain("SECRETSECRET");
         expect(mapped.message).not.toContain("my-own-key-value");
         expect(formatByokStreamError(mapped).startsWith("[byok_rejected] NVIDIA rejected the request:")).toBe(true);
+    });
+});
+
+describe("403 that really means a bad key (NVIDIA)", () => {
+    test("NVIDIA 'Authorization failed' → byok_invalid_key, not model access", () => {
+        const mapped = mapByokProviderError(
+            apiError(403, '{"status":403,"title":"Forbidden","detail":"Authorization failed"}'),
+            "NVIDIA",
+        );
+        expect(mapped.code).toBe("byok_invalid_key");
+        expect(mapped.status).toBe(422);
+        expect(mapped.message).toContain("rejected your key");
+    });
+
+    test("a 403 about the model stays byok_model_forbidden", () => {
+        const mapped = mapByokProviderError(
+            apiError(403, '{"error":{"message":"You do not have access to model x"}}'),
+            "OpenAI",
+        );
+        expect(mapped.code).toBe("byok_model_forbidden");
+    });
+
+    test("providerHttpStatus reads the status for logs", () => {
+        expect(providerHttpStatus(apiError(403))).toBe(403);
+        expect(providerHttpStatus(new Error("x"))).toBeUndefined();
     });
 });
 

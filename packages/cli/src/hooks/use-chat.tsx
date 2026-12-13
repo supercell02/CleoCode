@@ -11,6 +11,7 @@ import {
 import {
   PROVIDER_CREDENTIAL_HEADER,
   encodeProviderCredential,
+  isByokModelId,
   parseQualifiedModelId,
   summarizeUsage,
   type ModeType,
@@ -37,6 +38,32 @@ export class InsufficientCreditsError extends Error {
 
 const UPGRADE_HINT = "Run /upgrade to add more credits.";
 
+/**
+ * A server from before BYOK rejects every `provider:model` id in validation
+ * ("Unsupported model", 400), which reads like the model is broken. Explain
+ * the real cause instead: the server needs restarting or updating.
+ */
+export function outdatedServerError(
+  status: number,
+  message: string,
+  requestBody: unknown,
+  origin: string,
+): ByokError | null {
+  if (status !== 400 || !/Unsupported model/i.test(message) || typeof requestBody !== "string") return null;
+  let model: unknown;
+  try {
+    model = (JSON.parse(requestBody) as { model?: unknown }).model;
+  } catch {
+    return null;
+  }
+  if (typeof model !== "string" || !isByokModelId(model)) return null;
+  return new ByokError(
+    "byok_server_outdated",
+    `The CleoCode server at ${origin} doesn't support your own keys (it is an older version). ` +
+      "Restart it if you run it locally, or update the deployment.",
+  );
+}
+
 // Turns JSON error bodies (`{ error }`) into readable errors instead of the
 // AI SDK's default raw response text, and tags 402 so the UI can hint /upgrade.
 const chatFetch: typeof fetch = Object.assign(
@@ -55,6 +82,8 @@ const chatFetch: typeof fetch = Object.assign(
     if (code?.startsWith("byok_")) {
       throw new ByokError(code, message);
     }
+    const outdated = outdatedServerError(response.status, message, args[1]?.body, new URL(response.url || getConfiguredApiOrigin()).origin);
+    if (outdated) throw outdated;
     if (response.status === 402) {
       throw new InsufficientCreditsError(
         /\/upgrade/.test(message) ? message : `${message} ${UPGRADE_HINT}`,
