@@ -16,6 +16,11 @@ Verified against the official pricing pages on 2026-12-13 (standard tier, all ma
 | `gpt-5.4` (default) | openai | 2.50 | 15.00 | 0.25 | Active |
 | `gpt-5.4-mini` | openai | 0.75 | 4.50 | 0.075 | Active |
 | `gpt-6-luna` | openai | 0.10 | 0.50 | 0.01 | Active (replaced `gpt-5.4-nano`) |
+| `grok-4.7` | xai | 2.00 | 6.00 | 0.50 | Active (docs.x.ai/docs/models) |
+| `gemini-4-carbon` | google | 4.00 | 20.00 | 0.20 | Active (ai.google.dev pricing, paid tier; output includes thinking) |
+| `gemini-4-hydrogen` | google | 1.50 | 7.50 | 0.075 | Active (same source) |
+
+Not offered as a CleoCode model: `gemini-3.8-flash`, whose list price doubles on 2027-01-01 ($0.75/$3.75 → $1.50/$7.50). Billing at today's price would under-charge from that date.
 
 Retired models (`RETIRED_CHAT_MODELS` in `models.ts`) can't be selected or billed. Saved sessions still reference them, so usage totals keep using their last price:
 

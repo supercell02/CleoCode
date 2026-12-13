@@ -115,11 +115,11 @@ describe("calculateCreditsForUsage", () => {
     test("unknown provider throws", () => {
         expect(() =>
             calculateCreditsForUsage({
-                provider: "google",
+                provider: "nobody",
                 model: "gemini-x",
                 usage: makeUsage(100, 100),
             }),
-        ).toThrow("Provider google is not supported.");
+        ).toThrow("Provider nobody is not supported.");
     });
 
     test("reasoning tokens are not double-counted (outputTokens already includes them)", () => {

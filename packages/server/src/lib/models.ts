@@ -1,5 +1,7 @@
 import { anthropic } from "@ai-sdk/anthropic";
+import { google } from "@ai-sdk/google";
 import { openai } from "@ai-sdk/openai";
+import { xai } from "@ai-sdk/xai";
 import {
     findSupportedChatModel,
     type SupportedChatModel,
@@ -13,6 +15,8 @@ import type { LanguageModel } from "ai";
 
 type AnthropicModelId = Extract<SupportedChatModel, { provider: "anthropic" }>["id"];
 type OpenAIModelId = Extract<SupportedChatModel, { provider: "openai" }>["id"];
+type XaiModelId = Extract<SupportedChatModel, { provider: "xai" }>["id"];
+type GoogleModelId = Extract<SupportedChatModel, { provider: "google" }>["id"];
 
 export type ResolvedModel = {
     model: LanguageModel;
@@ -57,6 +61,13 @@ const OPENAI_PROVIDER_OPTIONS: Partial<
   },
 };
 
+// Gemini: stream the model's thoughts as reasoning parts, like the OpenAI /
+// Anthropic models above (thinking level stays the model default).
+const GOOGLE_PROVIDER_OPTIONS: Partial<Record<GoogleModelId, ProviderOptions>> = {
+    "gemini-4-carbon": { google: { thinkingConfig: { includeThoughts: true } } },
+    "gemini-4-hydrogen": { google: { thinkingConfig: { includeThoughts: true } } },
+};
+
 function assertUnsupportedProvider(provider: never): never {
     throw new Error(`Unsupported provider: ${provider}`);
 }   
@@ -78,6 +89,21 @@ function resolveOpenAIModel(modelId: OpenAIModelId): ResolvedModel {
     };
 };
 
+// Server keys: XAI_API_KEY and GOOGLE_GENERATIVE_AI_API_KEY (SDK defaults).
+// BYOK never uses these: lib/byok.ts always passes the user's key.
+function resolveXaiModel(modelId: XaiModelId): ResolvedModel {
+    return { model: xai(modelId), provider: "xai", modelId };
+}
+
+function resolveGoogleModel(modelId: GoogleModelId): ResolvedModel {
+    return {
+        model: google(modelId),
+        provider: "google",
+        modelId,
+        providerOptions: GOOGLE_PROVIDER_OPTIONS[modelId],
+    };
+}
+
 function resolveSupportedChatModel(model: SupportedChatModel): ResolvedModel {
     const provider = model.provider;
 
@@ -86,6 +112,10 @@ function resolveSupportedChatModel(model: SupportedChatModel): ResolvedModel {
             return resolveAnthropicModel(model.id );
         case "openai":
             return resolveOpenAIModel(model.id );
+        case "xai":
+            return resolveXaiModel(model.id);
+        case "google":
+            return resolveGoogleModel(model.id);
         default:
             return assertUnsupportedProvider(provider);
     }

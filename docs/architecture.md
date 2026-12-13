@@ -41,7 +41,7 @@ CleoCode/
    - CleoCode model: `checkCreditsBalance` (402 when empty).
    - BYOK model: per-user rate limit (429 `byok_rate_limited`), decode + validate the credential (422 `byok_*`; never 401/402).
 3. Resolve the model:
-   - CleoCode: `resolveChatModel(model)` picks `anthropic()` or `openai()` + providerOptions with the server's keys.
+   - CleoCode: `resolveChatModel(model)` picks `anthropic()`, `openai()`, `xai()` or `google()` + providerOptions with the server's keys.
    - BYOK: `resolveByokChatModel` (`lib/byok.ts`) builds a per-request provider from the catalog entry (package allowlist, validated base URL, templated fields), always with the user's explicit key, `redirect: "error"`. Tools are omitted when the model lacks tool calling.
 4. `streamText({ model, system: buildSystemPrompt({mode}), messages, tools: getToolContracts(mode) })`
 5. Stream response with metadata `{ mode, model, durationMs, usage }` (`usage: LanguageModelUsage` from `onFinish totalUsage`)

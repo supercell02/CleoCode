@@ -19,9 +19,11 @@ Single source of truth for what CleoCode can do today and what is planned next.
 - Supported models defined in one place (`packages/shared/src/models.ts:14`):
   - `claude-sonnet-4-6`, `claude-haiku-4-5`, `claude-opus-4-6` (anthropic)
   - `gpt-5.4`, `gpt-5.4-mini`, `gpt-6-luna` (openai)
+  - `grok-4.7` (xai)
+  - `gemini-4-carbon`, `gemini-4-hydrogen` (google)
   - Default: `gpt-5.4` (`packages/shared/src/models.ts:72`).
 - Model picker via `/models` dialog (`packages/cli/src/components/command-menu/commands.tsx:24`, `packages/cli/src/components/dialogs/models-dialog.tsx`).
-- Server-side resolution to `anthropic()` / `openai()` SDKs (`packages/server/src/lib/models.ts:98`).
+- Server-side resolution to `anthropic()` / `openai()` / `xai()` / `google()` SDKs (`packages/server/src/lib/models.ts:98`).
 
 ### Bring your own key (BYOK)
 

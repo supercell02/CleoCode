@@ -443,7 +443,23 @@ export function toQualifiedModelId(provider: ProviderId, modelId: string): strin
     return `${provider}:${modelId}`;
 }
 
-export const BYOK_MODELS: readonly ByokModel[] = CURATED.map((model) => ({
+/**
+ * One entry per id. A hand-written entry beats its platform mirror (e.g.
+ * grok-4.7 and gemini-4-carbon are both CleoCode models and curated BYOK
+ * models with context and reasoning details); the first position is kept.
+ */
+function dedupeCurated(models: readonly ByokModelDefinition[]): ByokModelDefinition[] {
+    const mirrors = new Set(PLATFORM_MIRRORS);
+    const byId = new Map<string, ByokModelDefinition>();
+    for (const model of models) {
+        const id = toQualifiedModelId(model.provider, model.modelId);
+        const existing = byId.get(id);
+        if (!existing || (mirrors.has(existing) && !mirrors.has(model))) byId.set(id, model);
+    }
+    return [...byId.values()];
+}
+
+export const BYOK_MODELS: readonly ByokModel[] = dedupeCurated(CURATED).map((model) => ({
     ...model,
     id: toQualifiedModelId(model.provider, model.modelId),
     custom: false as const,

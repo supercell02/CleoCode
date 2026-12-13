@@ -72,8 +72,11 @@ test("/models: shows BYOK models for a saved key, search and select", async () =
     expect(screen).toContain("Add another provider key");
     expect(screen).not.toContain("Kimi K3.1 Pro");
 
-    // Level 2: open NVIDIA → its models only, no provider prefix.
-    mockInput.pressArrow("down");
+    expect(screen).toContain("xAI ›");
+    expect(screen).toContain("Google Gemini ›");
+
+    // Level 2: find NVIDIA by typing, open it → its models only.
+    await mockInput.typeText("nvidia");
     await frame();
     mockInput.pressEnter();
     screen = await frame();

@@ -3,7 +3,7 @@ export type ModelPricing = {
     outputUsdPerMillionTokens: number;
 };
 
-export type SupportedProvider = "openai" | "anthropic";
+export type SupportedProvider = "openai" | "anthropic" | "xai" | "google";
 
 type SupportedChatModelDefinition ={
     id: string;
@@ -60,6 +60,36 @@ export const SUPPORTED_CHAT_MODELS =  [
         pricing: {
             inputUsdPerMillionTokens: 0.1,
             outputUsdPerMillionTokens: 0.5
+        },
+    },
+    {
+        // Prices verified 2026-12-13 on docs.x.ai/docs/models. xAI's
+        // recommended model for code; 500k context.
+        id: "grok-4.7",
+        provider: "xai",
+        pricing: {
+            inputUsdPerMillionTokens: 2,
+            outputUsdPerMillionTokens: 6
+        },
+    },
+    {
+        // Prices verified 2026-12-13 on ai.google.dev/gemini-api/docs/pricing
+        // (paid tier, standard). Output includes thinking tokens.
+        id: "gemini-4-carbon",
+        provider: "google",
+        pricing: {
+            inputUsdPerMillionTokens: 4,
+            outputUsdPerMillionTokens: 20
+        },
+    },
+    {
+        // Same source. Chosen over gemini-3.8-flash, whose price doubles on
+        // 2027-01-01 ($0.75/$3.75 → $1.50/$7.50) and would be under-billed.
+        id: "gemini-4-hydrogen",
+        provider: "google",
+        pricing: {
+            inputUsdPerMillionTokens: 1.5,
+            outputUsdPerMillionTokens: 7.5
         },
     },
 ] as const satisfies readonly SupportedChatModelDefinition[];

@@ -11,8 +11,10 @@ Copy from `.env.example`:
 | `CATALOG_REFRESH` | Server: `off` disables the 6-hourly models.dev refresh (the bundled snapshot is used) |
 | `CLEOCODE_<PROVIDER>_API_KEY` | CLI: read-only fallback for a BYOK key, e.g. `CLEOCODE_NVIDIA_API_KEY` (CI, machines without a keychain). Hidden from agent `bash`/`grep` |
 | `BYOK_RATE_LIMIT_PER_MINUTE`, `BYOK_RATE_LIMIT_PER_HOUR` | Server: per-user limit on chats with the user's own keys (default 30 / 1000, per process). See `docs/byok.md` |
-| `ANTHROP_API_KEY` | Anthropic models via `@ai-sdk/anthropic` |
+| `ANTHROPIC_API_KEY` | Anthropic models via `@ai-sdk/anthropic` |
 | `OPENAI_API_KEY` | OpenAI models via `@ai-sdk/openai` |
+| `XAI_API_KEY` | CleoCode's Grok model (`grok-4.7`) via `@ai-sdk/xai` |
+| `GOOGLE_GENERATIVE_AI_API_KEY` | CleoCode's Gemini models (`gemini-4-carbon`, `gemini-4-hydrogen`) via `@ai-sdk/google` (key from aistudio.google.com/apikey, paid tier) |
 | `CLERK_FRONTEND_API`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, `CLERK_OAUTH_CLIENT_ID`, `CLERK_OAUTH_CLIENT_SECRET` | Clerk auth, server `require-auth` + CLI OAuth |
 | `JWT_SECRET` | Token verification, default `jwt-secret` in example — change it |
 | `POLAR_ACCESS_TOKEN`, `POLAR_PRODUCT_ID`, `POLAR_SERVER`, `POLAR_CREDITS_METER_ID` | Billing, checkout/portal, `ingestAiUsage` credit metering |

@@ -23,7 +23,8 @@ cp .env.example .env
 
 Required groups (see `configuration.md`):
 - `API_URL`, `DATABASE_URL`
-- `ANTHROP_API_KEY`, `OPENAI_API_KEY`
+- `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`
+- `XAI_API_KEY`, `GOOGLE_GENERATIVE_AI_API_KEY` (Grok and Gemini models billed in credits)
 - Clerk: `CLERK_*`, `JWT_SECRET`
 - Polar: `POLAR_*`
 

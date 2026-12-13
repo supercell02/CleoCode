@@ -164,13 +164,15 @@ describe("/models providers → models", () => {
         await setKey("nvidia", KEY);
         const models = buildModelList("PLAN", catalog);
         const providers = buildProviderList(models, catalog);
-        expect(providers.map((entry) => entry.id)).toEqual(["anthropic", "openai", "nvidia", "add-key"]);
-        expect(providers.map((entry) => entry.label).slice(0, 3)).toEqual(["Anthropic", "OpenAI", "NVIDIA"]);
+        expect(providers.map((entry) => entry.id)).toEqual(["anthropic", "openai", "xai", "google", "nvidia", "add-key"]);
+        expect(providers.map((entry) => entry.label).slice(0, 5)).toEqual(["Anthropic", "OpenAI", "xAI", "Google Gemini", "NVIDIA"]);
         expect(providers[1]).toMatchObject({ detail: expect.stringMatching(/models · CleoCode credits$/), hasKey: false });
-        expect(providers[2]).toMatchObject({ detail: expect.stringMatching(/models · your key$/), creditsCount: 0 });
+        expect(providers[2]).toMatchObject({ detail: "1 model · CleoCode credits" });
+        expect(providers[3]).toMatchObject({ detail: "2 models · CleoCode credits" });
+        expect(providers[4]).toMatchObject({ detail: expect.stringMatching(/models · your key$/), creditsCount: 0 });
 
         const nvidiaModels = modelsForProvider(models, "nvidia");
-        const nvidia = providers[2]!;
+        const nvidia = providers[4]!;
         expect(nvidia.kind === "provider" && nvidia.count).toBe(nvidiaModels.filter((m) => m.kind === "byok").length);
         expect(nvidiaModels.at(-1)?.kind).toBe("custom");
         expect(modelsForProvider(models, "openai").every((m) => m.kind === "platform")).toBe(true);
