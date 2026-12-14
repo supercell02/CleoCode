@@ -1,4 +1,5 @@
-import { Mode , type ModeType} from "@CleoCode/shared";
+import { type ModeType } from "@CleoCode/shared";
+import { modeColor } from "../lib/mode-style";
 import { useEffect, useState } from "react";
 import { useTheme } from "../providers/theme";
 
@@ -8,7 +9,7 @@ type Props = {
 
 export function Spinner({ mode }: Props) {
     const { colors } = useTheme();
-    const activeColor = mode === Mode.PLAN ? colors.planMode : colors.primary;
+    const activeColor = modeColor(mode, colors);
     const frames = ["⠋", "⠙", "⠹", "⠸", "⠼", "⠴", "⠦", "⠧", "⠇", "⠏"];
     const [frame, setFrame] = useState(0);
 

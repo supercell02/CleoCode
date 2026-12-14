@@ -35,6 +35,8 @@ export function PromptConfigProvider({ children }: PromptConfigProviderProps) {
     // Last choice from ~/.cleocode/config.json, or the default if its key is gone.
     const [model, setModel] = useState<string>(() => loadPreferredModel(getCatalogIndex()));
 
+    // Tab switches between Build and Plan only; other modes are picked in
+    // /agents. From any other mode, Tab returns to Build.
     const toggleMode = useCallback(() => {
         setMode((m) => (m === Mode.BUILD ? Mode.PLAN : Mode.BUILD));
     }, []);

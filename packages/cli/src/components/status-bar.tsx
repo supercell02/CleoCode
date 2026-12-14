@@ -1,7 +1,7 @@
 import { TextAttributes } from "@opentui/core";
 import { useTheme } from "../providers/theme";
 import { usePromptConfig } from "../providers/prompt-config";
-import { Mode } from "@CleoCode/shared";
+import { modeColor, modeLabel } from "../lib/mode-style";
 import { formatUsageTotal, type UsageTotals } from "../lib/usage-format";
 import { SESSION_COST_WARNING_USD } from "../lib/config";
 
@@ -22,8 +22,8 @@ export function StatusBar({ usage }: { usage?: StatusBarUsage | null }) {
     return (
         <box flexDirection="row" gap={1} width="100%" justifyContent="space-between">
             <box flexDirection="row" gap={1}>
-            <text fg={ mode === Mode.PLAN ? colors.planMode : colors.primary}>
-                {mode === Mode.BUILD ? "Build" : "Plan"}
+            <text fg={modeColor(mode, colors)}>
+                {modeLabel(mode)}
             </text>
             <text attributes={TextAttributes.DIM} fg={colors.dimSeparator}>
                 &#8250;

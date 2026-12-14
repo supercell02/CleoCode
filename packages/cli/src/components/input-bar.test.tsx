@@ -14,6 +14,10 @@ import { configureKeyStoreForTests, type SecretsBackend } from "../lib/key-store
 import { setModelConfigFileForTests } from "../lib/model-selection";
 import { clearMentionIndex } from "../lib/mention-candidates";
 import { InputBar } from "./input-bar";
+import { setSkillHomeForTests } from "../lib/skills";
+
+// Skills from the real home folder must not show up in these lists.
+setSkillHomeForTests(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "cleocode-nohome-")));
 
 const project = mkdtempSync(join(tmpdir(), "cleocode-inputbar-"));
 mkdirSync(join(project, "src", "screens"), { recursive: true });
@@ -57,25 +61,37 @@ test("@ autocomplete: suggestions while typing, Tab completes a file and closes 
         await renderOnce();
         return captureCharFrame();
     };
+    // Suggestions load asynchronously (file index, skills): re-render until
+    // the expected screen shows up instead of trusting one fixed wait.
+    const frameUntil = async (ok: (screen: string) => boolean) => {
+        let screen = "";
+        for (let i = 0; i < 40; i++) {
+            await wait(50);
+            await renderOnce();
+            screen = captureCharFrame();
+            if (ok(screen)) break;
+        }
+        return screen;
+    };
 
     await mockInput.typeText("explain @hom");
-    let screen = await frame();
+    let screen = await frameUntil((s) => s.includes("src/screens/home.tsx"));
     if (process.env.PRINT_FRAMES) console.log(screen);
     expect(screen).toContain("src/screens/home.tsx");
     expect(screen).toContain("File");
 
     mockInput.pressTab();
-    screen = await frame();
+    screen = await frameUntil((s) => s.includes("explain @src/screens/home.tsx"));
     if (process.env.PRINT_FRAMES) console.log(screen);
     expect(screen).toContain("explain @src/screens/home.tsx");
     expect(screen).not.toMatch(/home\.tsx\s+File/); // menu closed
 
     // Folders keep the menu open to go deeper.
     await mockInput.typeText("and @sr");
-    screen = await frame();
+    screen = await frameUntil((s) => /src\/\s+Folder/.test(s));
     expect(screen).toMatch(/src\/\s+Folder/);
     mockInput.pressTab();
-    screen = await frame();
+    screen = await frameUntil((s) => /src\/screens\/\s+Folder/.test(s));
     if (process.env.PRINT_FRAMES) console.log(screen);
     expect(screen).toContain("and @src/");
     expect(screen).toMatch(/src\/screens\/\s+Folder/);

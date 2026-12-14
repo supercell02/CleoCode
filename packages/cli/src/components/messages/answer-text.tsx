@@ -1,10 +1,17 @@
 import { useMemo } from "react";
 import { SyntaxStyle, TextAttributes } from "@opentui/core";
+import { useTerminalDimensions } from "@opentui/react";
 
 import { useTheme } from "../../providers/theme";
 import type { ThemeColors } from "../../providers/theme/theme";
 import { fenceFiletype, splitCodeFences } from "../../lib/code-fences";
-import { parseMarkdownLine, type InlineSpan } from "../../lib/inline-markdown";
+import {
+    parseMarkdownBlocks,
+    type InlineSpan,
+    type MarkdownLine,
+    type MarkdownTable,
+} from "../../lib/inline-markdown";
+import { layoutTable } from "../../lib/markdown-table";
 
 /**
  * Highlight styles from the active theme for tree-sitter captures in fenced
@@ -47,7 +54,9 @@ export function buildSyntaxStyle(colors: ThemeColors): SyntaxStyle {
     });
 }
 
-function Spans({ spans, colors, base }: { spans: InlineSpan[]; colors: ThemeColors; base?: { fg?: string; bold?: boolean; italic?: boolean } }) {
+type SpanBase = { fg?: string; bold?: boolean; italic?: boolean; underline?: boolean; dim?: boolean };
+
+function Spans({ spans, colors, base }: { spans: InlineSpan[]; colors: ThemeColors; base?: SpanBase }) {
     return (
         <>
             {spans.map((span, i) => {
@@ -55,8 +64,15 @@ function Spans({ spans, colors, base }: { spans: InlineSpan[]; colors: ThemeColo
                 if (span.bold || base?.bold) attributes |= TextAttributes.BOLD;
                 if (span.italic || base?.italic) attributes |= TextAttributes.ITALIC;
                 if (span.strike) attributes |= TextAttributes.STRIKETHROUGH;
-                if (span.link) attributes |= TextAttributes.UNDERLINE;
-                const fg = span.code ? colors.success : span.link ? colors.info : base?.fg;
+                if (span.link || base?.underline) attributes |= TextAttributes.UNDERLINE;
+                if (base?.dim) attributes |= TextAttributes.DIM;
+                const fg = span.dim
+                    ? colors.dimSeparator
+                    : span.code
+                      ? colors.success
+                      : span.link
+                        ? colors.info
+                        : base?.fg;
                 return (
                     <span key={i} fg={fg} attributes={attributes || undefined}>
                         {span.text}
@@ -67,66 +83,102 @@ function Spans({ spans, colors, base }: { spans: InlineSpan[]; colors: ThemeColo
     );
 }
 
-/** Answer prose with inline markdown (bold, italic, code, headings, lists…). */
-function Prose({ text, colors }: { text: string; colors: ThemeColors }) {
+/** # is bold + underlined, ## bold, ### and deeper bold in the default colour. */
+function headingBase(level: number, colors: ThemeColors): SpanBase {
+    return { bold: true, fg: level <= 2 ? colors.primary : undefined, underline: level === 1 };
+}
+
+/** One line's content (no quote bar): heading, list item, rule or text. */
+function LineContent({ line, colors, base }: { line: Exclude<MarkdownLine, { kind: "quote" }>; colors: ThemeColors; base?: SpanBase }) {
+    switch (line.kind) {
+        case "heading":
+            return <Spans spans={line.spans} colors={colors} base={{ ...base, ...headingBase(line.level, colors) }} />;
+        case "bullet": {
+            const done = line.task === "done";
+            return (
+                <>
+                    <span>{"  ".repeat(line.indent)}</span>
+                    <span fg={done ? colors.success : colors.primary}>{line.marker} </span>
+                    <Spans spans={line.spans} colors={colors} base={done ? { ...base, dim: true } : base} />
+                </>
+            );
+        }
+        case "rule":
+            return <span fg={colors.dimSeparator}>{"─".repeat(40)}</span>;
+        default:
+            return line.spans.length ? <Spans spans={line.spans} colors={colors} base={base} /> : <span> </span>;
+    }
+}
+
+function Table({ table, colors, maxWidth }: { table: MarkdownTable; colors: ThemeColors; maxWidth: number }) {
+    const lines = layoutTable(table, maxWidth);
+    return (
+        <box flexDirection="column">
+            {lines.map((line, i) => (
+                <text key={i}>
+                    <Spans spans={line} colors={colors} />
+                </text>
+            ))}
+        </box>
+    );
+}
+
+/** Answer prose with markdown (headings, lists, tasks, quotes, tables, links…). */
+function Prose({ text, colors, maxWidth }: { text: string; colors: ThemeColors; maxWidth: number }) {
+    const blocks = useMemo(() => parseMarkdownBlocks(text), [text]);
     return (
         <box width="100%" flexDirection="column">
-            {text.split("\n").map((raw, i) => {
-                const line = parseMarkdownLine(raw);
-                switch (line.kind) {
-                    case "heading":
-                        return (
-                            <text key={i}>
-                                <Spans spans={line.spans} colors={colors} base={{ fg: colors.primary, bold: true }} />
-                            </text>
-                        );
-                    case "bullet":
-                        return (
-                            <text key={i}>
-                                <span>{"  ".repeat(line.indent)}</span>
-                                <span fg={colors.primary}>{line.marker} </span>
-                                <Spans spans={line.spans} colors={colors} />
-                            </text>
-                        );
-                    case "quote":
-                        return (
-                            <text key={i}>
-                                <span fg={colors.dimSeparator}>│ </span>
-                                <Spans spans={line.spans} colors={colors} base={{ italic: true }} />
-                            </text>
-                        );
-                    case "rule":
-                        return (
-                            <text key={i} fg={colors.dimSeparator}>
-                                {"─".repeat(40)}
-                            </text>
-                        );
-                    default:
-                        return (
-                            <text key={i}>
-                                {line.spans.length ? <Spans spans={line.spans} colors={colors} /> : " "}
-                            </text>
-                        );
+            {blocks.map((block, i) => {
+                if (block.kind === "table") {
+                    return <Table key={i} table={block.table} colors={colors} maxWidth={maxWidth} />;
                 }
+                const { line } = block;
+                if (line.kind === "quote") {
+                    return (
+                        <text key={i}>
+                            <span fg={colors.dimSeparator}>{"│ ".repeat(line.depth)}</span>
+                            <LineContent line={line.inner} colors={colors} base={{ italic: true }} />
+                        </text>
+                    );
+                }
+                return (
+                    <text key={i}>
+                        <LineContent line={line} colors={colors} />
+                    </text>
+                );
             })}
         </box>
     );
 }
+
+/** Columns around an answer: session padding, the answer's own padding, scrollbar. */
+const ANSWER_CHROME_COLUMNS = 12;
 
 /**
  * The model's answer: prose with inline markdown (shows instantly), fenced code
  * blocks in a padded panel on the theme's surface colour with the language
  * as a dim label, highlighted for TypeScript / JavaScript.
  */
-export function AnswerText({ content, streaming = false }: { content: string; streaming?: boolean }) {
+export function AnswerText({
+    content,
+    streaming = false,
+    maxWidth,
+}: {
+    content: string;
+    streaming?: boolean;
+    /** Widest a table may be; defaults to the terminal width minus the chat's padding. */
+    maxWidth?: number;
+}) {
     const { colors } = useTheme();
+    const { width: terminalWidth } = useTerminalDimensions();
+    const tableWidth = maxWidth ?? Math.max(20, terminalWidth - ANSWER_CHROME_COLUMNS);
     const syntaxStyle = useMemo(() => buildSyntaxStyle(colors), [colors]);
     const segments = useMemo(() => splitCodeFences(content), [content]);
     return (
         <box width="100%" flexDirection="column" gap={1}>
             {segments.map((segment, index) =>
                 segment.kind === "text" ? (
-                    <Prose key={`t-${index}`} text={segment.text} colors={colors} />
+                    <Prose key={`t-${index}`} text={segment.text} colors={colors} maxWidth={tableWidth} />
                 ) : (
                     <box
                         key={`c-${index}`}

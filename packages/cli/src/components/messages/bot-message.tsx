@@ -1,4 +1,5 @@
-import { Mode,type ModeType } from "@CleoCode/shared";
+import { type ModeType } from "@CleoCode/shared";
+import { modeColor, modeLabel } from "../../lib/mode-style";
 import type { Message } from "../../hooks/use-chat";
 import { useTheme } from "../../providers/theme";
 import { TextAttributes } from "@opentui/core";
@@ -141,7 +142,7 @@ export function BotMessage({
                 <box paddingX={3} paddingY={1} gap={1} width="100%">
                     <box flexDirection="row" gap={2}>
                     <text 
-                    fg={ mode === Mode.PLAN ? colors.planMode : colors.primary}
+                    fg={modeColor(mode, colors)}
                     >
                         ◉
                         </text>
@@ -149,7 +150,7 @@ export function BotMessage({
                     <box flexDirection="row" gap={1}>
 
                        <text>
-                        {mode===Mode.PLAN ? "Plan" : "Build"}
+                        {modeLabel(mode)}
                         </text>
                        <text attributes={ TextAttributes.DIM } fg={colors.dimSeparator}>
                         ›

@@ -3,6 +3,10 @@ import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { clearMentionIndex, findActiveMention, getMentionCandidates } from "./mention-candidates";
+import { setSkillHomeForTests } from "./skills";
+
+// Skills from the real home folder must not show up in these lists.
+setSkillHomeForTests(require("node:fs").mkdtempSync(require("node:path").join(require("node:os").tmpdir(), "cleocode-nohome-")));
 
 const dir = mkdtempSync(join(tmpdir(), "cleocode-mention-ac-"));
 for (const d of ["src/screens", "src/components", "node_modules/pkg", ".git", "docs"]) mkdirSync(join(dir, d), { recursive: true });

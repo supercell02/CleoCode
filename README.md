@@ -25,6 +25,10 @@ Empowering developers and teams with:
   Use your own key for OpenAI, Anthropic, Google, NVIDIA and ~300 more providers (models.dev catalog). Add keys with `/keys`, pick models with `/models`; your provider bills you, no CleoCode credits used (see `docs/byok.md`).
 - **Free and built-in models**  
   CleoCode-billed models from OpenAI, Anthropic, xAI (Grok) and Google (Gemini), plus free models that need no credits.
+- **Six modes**  
+  Build, Plan, Ask, Review, Debug and YOLO, picked with `/agents` (Tab toggles Build/Plan). Build and Debug ask before each write or command (see `docs/usage.md`).
+- **Skills and MCP servers**  
+  Reusable `SKILL.md` instructions the model loads when a task matches (or you mention with `@skill:name`; `/skills` lists them), and tools from MCP servers in `~/.cleocode/mcp.json` (`/mcp`). Compatible with Claude Code and opencode skill folders (see `docs/usage.md`).
 - **`@file` mentions**  
   Type `@` to pick a file or folder with autocomplete; its contents go with your message (see `docs/usage.md`).
 - **Readable answers**  

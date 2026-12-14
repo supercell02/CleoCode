@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { resolveMentions, type MentionProblem } from "../lib/file-mentions";
 import { useChat as useAiChat } from "@ai-sdk/react";
 import {
@@ -15,6 +15,10 @@ import {
   isByokModelId,
   parseQualifiedModelId,
   summarizeUsage,
+  toolNeedsApproval,
+  isMcpToolAllowed,
+  mcpToolNeedsApproval,
+  getModeDefinition,
   type ModeType,
   type ToolContracts,
 } from "@CleoCode/shared";
@@ -23,6 +27,9 @@ import { isSecureApiUrl } from "../lib/config";
 import { getAuthForOrigin } from "../lib/auth";
 import { useCatalogIndex } from "../lib/catalog";
 import { executeLocalTool } from "../lib/local-tools";
+import { ApprovalQueue, ToolDeclinedError, type ApprovalDecision } from "../lib/tool-approval";
+import { listSkillSummaries } from "../lib/skills";
+import { getMcpManager, type McpManager } from "../lib/mcp";
 import { getErrorMessage } from "../lib/http-errors";
 import { getCatalogIndex } from "../lib/catalog";
 import { getCredential } from "../lib/key-store";
@@ -120,6 +127,19 @@ export type SessionUsage = UsageTotals & {
   unpricedTokens: number;
 };
 
+type ChatExtensions = {
+  listSkills?: typeof listSkillSummaries;
+  /** null: no MCP (tests). */
+  mcp?: Pick<McpManager, "ready" | "tools" | "serverSummaries"> | null;
+};
+
+let extensionsOverride: ChatExtensions | null = null;
+
+/** For tests: no real skills folders or MCP servers. */
+export function setChatExtensionsForTests(extensions: ChatExtensions | null): void {
+  extensionsOverride = extensions;
+}
+
 /**
  * Body + headers for `POST /chat`. BYOK models carry the user's key in
  * `x-cleocode-provider-credential` (decision D1: per request, never stored
@@ -130,6 +150,7 @@ export async function prepareChatRequest(
   messages: Message[],
   headers: HeadersInit | undefined,
   apiUrl: string = getConfiguredApiUrl(),
+  extensions: ChatExtensions = extensionsOverride ?? {},
 ) {
     const message = messages[messages.length - 1];
     if (!message) throw new Error("No messages to send");
@@ -165,6 +186,18 @@ export async function prepareChatRequest(
       requestHeaders.set(PROVIDER_CREDENTIAL_HEADER, encodeProviderCredential(credential));
     }
 
+    // Skills (name + description) and the tools of connected MCP servers:
+    // the server lists them for the model, the CLI runs the calls.
+    const skills = await (extensions.listSkills ?? listSkillSummaries)().catch(() => []);
+    const mcp = extensions.mcp === undefined ? getMcpManager() : extensions.mcp;
+    let mcpTools: ReturnType<McpManager["tools"]> = [];
+    let mcpServers: ReturnType<McpManager["serverSummaries"]> = [];
+    if (mcp) {
+      await mcp.ready();
+      mcpTools = mcp.tools();
+      mcpServers = mcp.serverSummaries();
+    }
+
     return {
       headers: requestHeaders,
       body: {
@@ -172,6 +205,13 @@ export async function prepareChatRequest(
         messages: requestMessages,
         mode: message.metadata?.mode ?? metadata?.mode,
         model,
+        ...(skills.length ? { skills } : {}),
+        ...(mcpTools.length
+          ? {
+              mcpTools: mcpTools.map(({ name, description, inputSchema, readOnly }) => ({ name, description, inputSchema, readOnly })),
+              mcpServers,
+            }
+          : {}),
       },
     };
 }
@@ -191,13 +231,48 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
     });
   }, [sessionId]);
 
+  // Writes and commands wait here in modes that ask first (Build, Debug).
+  const approvals = useMemo(() => new ApprovalQueue(), [sessionId]);
+  const pendingApproval = useSyncExternalStore(approvals.subscribe, approvals.current);
+  useEffect(() => () => approvals.denyAll(), [approvals]);
+
+  // Set by an interrupt: tool results that settle afterwards (a declined
+  // approval, a command that was still running) must not restart the loop.
+  const interruptedRef = useRef(false);
+
   const chat = useAiChat<Message>({
     id: sessionId,
     messages: initialMessages,
     transport,
     onToolCall({ toolCall }) {
       const mode = chat.messages.at(-1)?.metadata?.mode ?? "BUILD";
-      void executeLocalTool(toolCall.toolName, toolCall.input, mode).then(
+      const mcpTool = getMcpManager().findTool(toolCall.toolName);
+      const run = async () => {
+        if (mcpTool) {
+          if (!isMcpToolAllowed(mode, mcpTool.readOnly)) {
+            throw new Error(`MCP tool ${mcpTool.name} can change things, so it is not allowed in ${getModeDefinition(mode).label} mode`);
+          }
+          if (mcpToolNeedsApproval(mode, mcpTool.readOnly)) {
+            const decision = await approvals.request({
+              toolCallId: toolCall.toolCallId,
+              toolName: toolCall.toolName,
+              input: toolCall.input,
+            });
+            if (decision === "deny") throw new ToolDeclinedError(toolCall.toolName);
+          }
+          return getMcpManager().callTool(toolCall.toolName, toolCall.input);
+        }
+        if (toolNeedsApproval(mode, toolCall.toolName)) {
+          const decision = await approvals.request({
+            toolCallId: toolCall.toolCallId,
+            toolName: toolCall.toolName,
+            input: toolCall.input,
+          });
+          if (decision === "deny") throw new ToolDeclinedError(toolCall.toolName);
+        }
+        return executeLocalTool(toolCall.toolName, toolCall.input, mode);
+      };
+      void run().then(
         (output) =>
           chat.addToolOutput({
             tool: toolCall.toolName as keyof ChatTools,
@@ -214,8 +289,20 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
         })
     )
     },
-    sendAutomaticallyWhen: lastAssistantMessageIsCompleteWithToolCalls,
+    sendAutomaticallyWhen: (options) =>
+      !interruptedRef.current && lastAssistantMessageIsCompleteWithToolCalls(options),
   });
+
+  const interrupt = useCallback(() => {
+    interruptedRef.current = true;
+    approvals.denyAll();
+    void chat.stop();
+  }, [approvals, chat.stop]);
+
+  const respondToApproval = useCallback(
+    (decision: ApprovalDecision) => approvals.respond(decision),
+    [approvals],
+  );
 
   // Running session totals. `metadata.usage` only arrives on `finish`
   // (server `routes/chat.ts`), so this recomputes exactly once per completed
@@ -246,6 +333,7 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
      * streams, so the caller can show them right away.
      */
     submit: async (params: { userText: string; mode:ModeType; model: string }): Promise<MentionProblem[]> => {
+        interruptedRef.current = false;
         const { attachments, problems } = await resolveMentions(params.userText);
         void chat.sendMessage({
             parts: [
@@ -260,6 +348,9 @@ export function useChat(sessionId: string, initialMessages: Message[]) {
         return problems;
     },
     abort: chat.stop,
-    interrupt: chat.stop,
+    interrupt,
+    /** The write or command waiting for the user's answer, or null. */
+    pendingApproval,
+    respondToApproval,
   }
 }

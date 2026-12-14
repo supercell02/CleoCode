@@ -13,6 +13,18 @@ describe("summarizeToolCall (opencode-style one-liners)", () => {
         });
     });
 
+    test("skill loads show the skill name", () => {
+        expect(summarizeToolCall("skill", { name: "pdf" })).toEqual({ icon: "✦", title: "Skill", detail: "pdf" });
+    });
+
+    test("git (Review mode) reads like the command", () => {
+        expect(summarizeToolCall("git", { subcommand: "diff", args: ["--stat", "HEAD~1"] })).toEqual({
+            icon: "$",
+            title: "",
+            detail: "git diff --stat HEAD~1",
+        });
+    });
+
     test("never prints [object Object]; long or multi-line values are clipped to one line", () => {
         const s = summarizeToolCall("bash", { command: "echo a\necho b" });
         expect(s.detail).toBe("echo a…");

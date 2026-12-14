@@ -4,7 +4,10 @@ import { z } from "zod";
 
 import {
   convertToModelMessages,
+  jsonSchema,
   streamText,
+  tool,
+  type ToolSet,
   validateUIMessages,
   type InferUITools,
   type LanguageModelUsage,
@@ -18,6 +21,11 @@ import {
   decodeProviderCredential,
   getToolContracts,
   isByokModelId,
+  isMcpToolAllowed,
+  mcpServersSchema,
+  mcpToolsSchema,
+  skillSummariesSchema,
+  type McpToolDefinition,
   isFreeChatModel,
   modeSchema,
   resolveProvider,
@@ -78,7 +86,37 @@ const submitSchema = z.object({
       (model) => isSupportedChatModel(model) || isKnownByokModel(model),
       "Unsupported model",
     ),
+  /** The user's skills (name + description); the CLI loads the instructions. */
+  skills: skillSummariesSchema.optional(),
+  /** Tools of the user's connected MCP servers; the CLI runs the calls. */
+  mcpTools: mcpToolsSchema.optional(),
+  mcpServers: mcpServersSchema.optional(),
 });
+
+/**
+ * MCP tools are declared to the model without `execute`: the call streams to
+ * the CLI, which runs it against the server and returns the result (like the
+ * built-in tools). Read-only modes only get tools marked read-only.
+ * Names must not shadow a built-in tool.
+ */
+/** Every built-in tool name in any mode: an MCP tool may never take one. */
+const RESERVED_TOOL_NAMES = new Set([
+  ...Object.keys(getToolContracts("BUILD", { skills: true })),
+  ...Object.keys(getToolContracts("REVIEW", { skills: true })),
+]);
+
+export function buildMcpTools(definitions: McpToolDefinition[], mode: ModeType, builtIn: ToolSet): ToolSet {
+  const tools: ToolSet = {};
+  for (const definition of definitions) {
+    if (RESERVED_TOOL_NAMES.has(definition.name) || definition.name in builtIn) continue;
+    if (!isMcpToolAllowed(mode, definition.readOnly)) continue;
+    tools[definition.name] = tool({
+      description: definition.description,
+      inputSchema: jsonSchema(definition.inputSchema as Parameters<typeof jsonSchema>[0]),
+    });
+  }
+  return tools;
+}
 
 const submitValidator = zValidator("json", submitSchema, (result, c) => {
   if (!result.success) {
@@ -115,7 +153,7 @@ const app = new Hono<AuthenticatedEnv>().post(
   submitValidator,
   async (c) => {
     const userId = c.get("userId");
-    const { id, messages, mode, model } = c.req.valid("json");
+    const { id, messages, mode, model, skills = [], mcpTools = [], mcpServers = [] } = c.req.valid("json");
     const byok = isByokModelId(model);
 
     let target: ChatTarget;
@@ -186,7 +224,9 @@ const app = new Hono<AuthenticatedEnv>().post(
     }
 
     const startTime = Date.now();
-    const tools = getToolContracts(mode);
+    const builtInTools: ToolSet = getToolContracts(mode, { skills: skills.length > 0 });
+    const mcpToolSet = buildMcpTools(mcpTools, mode, builtInTools);
+    const tools: ToolSet = { ...builtInTools, ...mcpToolSet };
     const resolvedModel = target.resolved;
     const previousMessages = Array.isArray(session.messages)
       ? (session.messages as unknown as CleoCodeUIMessage[])
@@ -220,7 +260,12 @@ const app = new Hono<AuthenticatedEnv>().post(
     const knownSecrets = target.billing === "byok" ? [target.credential.apiKey] : [];
     const result = streamText({
       model: resolvedModel.model,
-      system: buildSystemPrompt({ mode, tools: target.useTools }),
+      system: buildSystemPrompt({
+        mode,
+        tools: target.useTools,
+        skills,
+        mcpServers: Object.keys(mcpToolSet).length > 0 ? mcpServers : [],
+      }),
       messages: modelMessages,
       // Models without tool support (custom ids, NVIDIA Tier B/C) chat only.
       ...(target.useTools ? { tools } : {}),

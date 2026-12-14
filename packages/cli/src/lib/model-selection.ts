@@ -9,7 +9,7 @@ import { homedir } from "node:os";
 import { join } from "node:path";
 import {
     DEFAULT_CHAT_MODEL_ID,
-    Mode,
+    getModeDefinition,
     SUPPORTED_CHAT_MODELS,
     isByokModelId,
     isFreeChatModel,
@@ -111,7 +111,7 @@ export function buildModelList(mode: ModeType, catalog: CatalogIndex | undefined
     for (const provider of providers) {
         const group = `Your key · ${provider.label}`;
         for (const model of listProviderModels(provider.id, catalog)) {
-            if (mode === Mode.BUILD && !model.supportsTools) continue;
+            if (getModeDefinition(mode).toolset === "full" && !model.supportsTools) continue;
             items.push({
                 kind: "byok",
                 id: model.id,

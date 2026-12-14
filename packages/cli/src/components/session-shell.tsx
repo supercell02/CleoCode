@@ -11,6 +11,8 @@ type Props = {
   loading?: boolean;
   interruptible?: boolean;
   usage?: StatusBarUsage | null;
+  /** Shown above the input bar (the write/command approval prompt). */
+  approval?: ReactNode;
 };
 
 export function SessionShell({
@@ -20,6 +22,7 @@ export function SessionShell({
   interruptible = false,
   loading = false,
   usage,
+  approval,
 }: Props) {
   const { mode } = usePromptConfig();
   const normalizedChildren = Children.toArray(children).map((child, index) => {
@@ -45,6 +48,7 @@ export function SessionShell({
           {normalizedChildren}
         </box>
       </scrollbox>
+      {approval ? <box flexShrink={0}>{approval}</box> : null}
       <box flexShrink={0}>
         <InputBar onSubmit={onSubmit} disabled={inputDisabled} usage={usage} />
       </box>
@@ -67,7 +71,9 @@ export function SessionShell({
         </box>
         <box flexDirection="row" gap={1} flexShrink={0} marginLeft="auto">
           <text>tab</text>
-          <text attributes={TextAttributes.DIM}>agents</text>
+          <text attributes={TextAttributes.DIM}>build/plan</text>
+          <text>/agents</text>
+          <text attributes={TextAttributes.DIM}>all modes</text>
         </box>
       </box>
     </box>

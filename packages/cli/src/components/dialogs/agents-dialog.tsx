@@ -1,26 +1,25 @@
-import { useCallback,} from "react";
+import { useCallback } from "react";
 import { useDialog } from "../../providers/dialog";
 import { DialogSearchList } from "../../providers/dialog/dialog-search-list";
-import { Mode, type ModeType } from "@CleoCode/shared";
+import { useTheme } from "../../providers/theme";
+import { MODE_LIST, type ModeDefinition, type ModeType } from "@CleoCode/shared";
+import { modeColor } from "../../lib/mode-style";
 
-const AVAILABLE_MODES : ModeType[] = [Mode.PLAN, Mode.BUILD];
 type AgentsDialogContentProps = {
     currentMode: ModeType;
     onSelectMode: (mode: ModeType) => void;
 }
 
-function getModelLabel(mode: ModeType){
-    return mode === Mode.PLAN ? "Plan" : "Build";
-}
-export const AgentsDialogContent = ({ 
-    currentMode, 
-    onSelectMode 
+export const AgentsDialogContent = ({
+    currentMode,
+    onSelectMode
 }: AgentsDialogContentProps) => {
-    const dialog = useDialog();   
+    const dialog = useDialog();
+    const { colors } = useTheme();
 
     const handleSelect = useCallback(
-        (nextMode: ModeType) => {
-            onSelectMode(nextMode);
+        (next: ModeDefinition) => {
+            onSelectMode(next.id);
             dialog.close();
         },
         [onSelectMode, dialog]
@@ -28,18 +27,24 @@ export const AgentsDialogContent = ({
 
     return (
         <DialogSearchList
-            items={AVAILABLE_MODES}
+            items={MODE_LIST}
             onSelect={handleSelect}
-            filterFn={(item, query) =>
-                getModelLabel(item).toLowerCase().includes(query.toLowerCase())
-            }
+            filterFn={(item, query) => {
+                const q = query.toLowerCase();
+                return item.label.toLowerCase().includes(q) || item.description.toLowerCase().includes(q);
+            }}
             renderItem={(item, isSelected) => (
-                <text selectable={false} fg={isSelected ? "black" : "white"}>
-                    {item === currentMode ? "•" : " "}
-                    {getModelLabel(item)}
-                </text>
+                <box flexDirection="row" gap={1}>
+                    <text selectable={false} fg={isSelected ? "black" : modeColor(item.id, colors)}>
+                        {item.id === currentMode ? "•" : " "}
+                        {item.label.padEnd(7)}
+                    </text>
+                    <text selectable={false} fg={isSelected ? "black" : "gray"}>
+                        {item.description}
+                    </text>
+                </box>
             )}
-            getKey={(item) => item}
+            getKey={(item) => item.id}
             placeholder="Search modes"
             emptyText="No matching modes"
         />

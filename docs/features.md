@@ -11,7 +11,7 @@ Single source of truth for what CleoCode can do today and what is planned next.
 
 - Interactive terminal app built with Bun + OpenTUI + React (`packages/cli/src/index.tsx:1`).
 - Memory router with `/`, `/sessions/new`, `/sessions/:id` (`packages/cli/src/index.tsx`).
-- Command menu: `/agents`, `/models`, `/keys`, `/sessions`, `/theme`, `/login`, `/logout`, `/upgrade`, `/new`, `/usage`, `/exit` (`packages/cli/src/components/command-menu/commands.tsx:12`).
+- Command menu: `/agents`, `/skills`, `/mcp`, `/models`, `/keys`, `/sessions`, `/theme`, `/login`, `/logout`, `/upgrade`, `/new`, `/usage`, `/exit` (`packages/cli/src/components/command-menu/commands.tsx:12`).
 - Layout components: header, input bar, session shell, status bar, toasts, dialogs, themes (`packages/cli/src/components/header.tsx`, `packages/cli/src/components/input-bar.tsx`, `packages/cli/src/components/session-shell.tsx`, `packages/cli/src/components/status-bar.tsx:6`).
 
 ### Model-agnostic chat
@@ -34,26 +34,37 @@ Single source of truth for what CleoCode can do today and what is planned next.
 - Server: catalog service + `GET /models/catalog` (`packages/server/src/lib/catalog.ts`), per-request provider factory (`packages/server/src/lib/byok.ts`), no credits charged, per-user rate limit, key never stored or logged.
 - Usage split into CleoCode credits vs "billed by your providers"; unknown prices shown as `n/a`.
 
-### PLAN vs BUILD modes
+### Modes
 
-- PLAN: read-only analysis, no file modifications (`packages/server/src/system-prompt.ts:15`).
-- BUILD: full implementation with write tools (`packages/server/src/system-prompt.ts:23`).
-- Tool gating enforced client-side (`packages/cli/src/lib/local-tools.ts:34`) and via contracts (`packages/shared/src/schemas.ts:82`).
-- Mode switch via `/agents` dialog (`packages/cli/src/components/command-menu/commands.tsx:13`).
+Defined once in `MODES` (`packages/shared/src/schemas.ts`): label, description, tool set and whether writes need approval. Each mode has its own system-prompt section (`packages/server/src/system-prompt.ts`) and accent colour (`packages/cli/src/lib/mode-style.ts`).
+
+| Mode | Tools | Asks before writes/commands | Purpose |
+|---|---|---|---|
+| BUILD | full | Yes | Implement changes |
+| PLAN | read-only | – | Analyse and propose a plan |
+| ASK | read-only | – | Answer questions about the code |
+| REVIEW | read-only + `git` | – | Review code or the git diff for bugs |
+| DEBUG | full | Yes | Reproduce, find the root cause, minimal fix |
+| YOLO | full | No | Build without approvals |
+
+- Tool gating enforced client-side (`isToolAllowed`, `packages/cli/src/lib/local-tools.ts`) and via contracts (`getToolContracts`).
+- Approvals: `writeFile`, `editFile` and `bash` wait in an `ApprovalQueue` (`packages/cli/src/lib/tool-approval.ts`) shown by `ToolApprovalPrompt`. A declined call returns an error telling the model to stop and ask. An interrupt (Esc) declines everything waiting and does not restart the agent loop.
+- Mode switch via the `/agents` dialog; Tab toggles Build ↔ Plan (from any other mode Tab goes to Build).
 
 ### Local workspace tools
 
 Executed locally by the CLI when the LLM emits tool calls (`packages/cli/src/hooks/use-chat.tsx:89`):
 
-| Tool | Description | PLAN | BUILD |
-|---|---|---|---|
-| `readFile` | Read a file under CWD (10k char cap) | Yes | Yes |
-| `listDirectory` | List entries, skips dotfiles + `node_modules` | Yes | Yes |
-| `glob` | `Bun.Glob` file search, max 200 results | Yes | Yes |
-| `grep` | Regex search via system `grep`, max 50 matches | Yes | Yes |
-| `writeFile` | Create/overwrite a file | No | Yes |
-| `editFile` | Exact unique-string replacement | No | Yes |
-| `bash` | Run shell command, 30s default timeout, 20k output cap | No | Yes |
+| Tool | Description | PLAN / ASK | REVIEW | BUILD / DEBUG / YOLO |
+|---|---|---|---|---|
+| `readFile` | Read a file under CWD (10k char cap) | Yes | Yes | Yes |
+| `listDirectory` | List entries, skips dotfiles + `node_modules` | Yes | Yes | Yes |
+| `glob` | `Bun.Glob` file search, max 200 results | Yes | Yes | Yes |
+| `grep` | Regex search via system `grep`, max 50 matches | Yes | Yes | Yes |
+| `git` | `status`/`diff`/`log`/`show`/`blame` only; `--output`, `--ext-diff`, `--textconv`, `--no-index` blocked | No | Yes | No (use `bash`) |
+| `writeFile` | Create/overwrite a file | No | No | Yes (approval in BUILD/DEBUG) |
+| `editFile` | Exact unique-string replacement | No | No | Yes (approval in BUILD/DEBUG) |
+| `bash` | Run shell command, 30s default timeout, 20k output cap | No | No | Yes (approval in BUILD/DEBUG) |
 
 Implementation: `packages/cli/src/lib/local-tools.ts:29`, contracts: `packages/shared/src/schemas.ts:13`.
 
@@ -61,8 +72,8 @@ Implementation: `packages/cli/src/lib/local-tools.ts:29`, contracts: `packages/s
 
 - Tool calls render as one-line summaries (`→ Read path`, `✱ Grep "x" in dir`, `← Edit path`, `$ command`) only while the reply is in progress; finished replies keep just the answer (`packages/cli/src/lib/tool-display.ts`, `packages/cli/src/components/messages/bot-message.tsx`).
 - Thinking text is never shown; a spinner with `Thinking…` appears while the model thinks.
-- Answers render inline markdown (bold, italic, inline code, headings, lists, quotes, links) and fenced code blocks in a themed panel with the language label, highlighted for TS/JS/Markdown (`packages/cli/src/components/messages/answer-text.tsx`, `packages/cli/src/lib/inline-markdown.ts`, `packages/cli/src/lib/code-fences.ts`).
-- PLAN-mode prompt asks the model to quote relevant code exactly in fenced blocks and never edit (`packages/server/src/system-prompt.ts`).
+- Answers render markdown (bold, italic, inline code, headings incl. setext, lists, task lists, nested quotes, links with visible urls, images, escapes, GFM tables laid out by `packages/cli/src/lib/markdown-table.ts`) and fenced code blocks in a themed panel with the language label, highlighted for TS/JS/Markdown (`packages/cli/src/components/messages/answer-text.tsx`, `packages/cli/src/lib/inline-markdown.ts`, `packages/cli/src/lib/code-fences.ts`).
+- PLAN, ASK and REVIEW prompts ask the model to quote relevant code exactly in fenced blocks and never edit (`packages/server/src/system-prompt.ts`).
 - Chat-only models (no tool calling) get a `chat only` badge in `/models`, a notice when picked, and a system prompt telling them not to fake tool calls.
 
 ### `@file` mentions
@@ -142,3 +153,9 @@ Priority backlog from the 2026-10-01 scan (15 dep vulns + F-01–F-17 findings):
 - Path `realpath` + deny-list, OS keychain auth store, env/docs typo fixes, DB encryption/retention, lazy Polar client + webhook, OAuth callback hardening (F-04, F-12–F-17).
 
 See also: `README.md:123` (Coming Soon summary), `docs/overview.md:1`, `docs/architecture.md:1`.
+
+### Skills and MCP
+
+- Skills (`packages/cli/src/lib/skills.ts`): discovered in `.cleocode|.claude|.agents/skills` of the project and the home folder; name + description sent with each request (`skills`), listed in the system prompt as `<available_skills>`; the `skill` tool (all modes) and `@skill:<name>` mentions both produce a `<skill_content>` block (opencode's format). `readFile` may read files inside a skill folder.
+- MCP (`packages/cli/src/lib/mcp.ts`, `mcp-config.ts`): the CLI connects with `@ai-sdk/mcp` (stdio, HTTP, SSE), sends tool definitions (`mcpTools`, `mcpServers`), and runs the calls; the server declares them without `execute` (`buildMcpTools` in `routes/chat.ts`), never under a built-in name. Read-only modes get read-only tools only; Build/Debug approve the rest. Project servers need trust (`/mcp`).
+

@@ -9,7 +9,7 @@
 import { useCallback, useMemo, useState } from "react";
 import { TextAttributes } from "@opentui/core";
 import { useKeyboard, usePaste } from "@opentui/react";
-import type { ModeType, ProviderDefinition } from "@CleoCode/shared";
+import { getModeDefinition, type ModeType, type ProviderDefinition } from "@CleoCode/shared";
 
 import { useDialog } from "../../providers/dialog";
 import { DialogSearchList } from "../../providers/dialog/dialog-search-list";
@@ -133,7 +133,7 @@ export const ModelsDialogContent = ({ mode, currentModel, onSelectModel }: Model
                         )
                     }
                     getKey={(entry) => entry.id}
-                    placeholder={mode === "BUILD" ? "Search models (tool-capable only in BUILD)" : "Search models"}
+                    placeholder={getModeDefinition(mode).toolset === "full" ? `Search models (tool-capable only in ${getModeDefinition(mode).label})` : "Search models"}
                     emptyText="No matching models"
                 />
             </box>

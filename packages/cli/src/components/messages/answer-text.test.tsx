@@ -52,3 +52,58 @@ test("answers: code block in a surface-coloured panel with its language; all vis
     expect(bgAt("export function")).not.toBe(bgAt("Here is the"));
     renderer.destroy();
 });
+
+const richAnswer = [
+    "Setup",
+    "=====",
+    "",
+    "| Mode | Tools | Asks first |",
+    "|------|-------|:----------:|",
+    "| **Build** | full | yes |",
+    "| Review | read-only + `git` | no |",
+    "",
+    "- [x] add modes",
+    "- [ ] write docs",
+    "> > nested **quote**",
+    "> - quoted item",
+    "",
+    "See [the docs](https://example.com/docs) or <https://x.dev>, then ***ship it***.",
+    "Escaped: \\*literal\\*",
+    "![diagram](arch.png)",
+    "",
+    "1. Install:",
+    "   ```bash",
+    "   bun install",
+    "   ```",
+].join("\n");
+
+test("answers: tables, task lists, nested quotes, visible link urls, images, indented fences", async () => {
+    const { renderOnce, captureCharFrame, renderer } = await testRender(
+        <ThemeProvider>
+            <BotMessage parts={[{ type: "text", text: richAnswer, state: "done" }] as never[]} model="gpt-5.4" mode="BUILD" />
+        </ThemeProvider>,
+        { width: 90, height: 40 },
+    );
+    await renderOnce();
+    const screen = captureCharFrame();
+    if (process.env.PRINT_FRAMES) console.log(screen);
+
+    expect(screen).toContain("Setup");
+    expect(screen).not.toContain("=====");
+    expect(screen).toMatch(/Mode\s+│ Tools\s+│ Asks first/);
+    expect(screen).toContain("┼");
+    expect(screen).toMatch(/Build\s+│ full\s+│\s+yes/);
+    expect(screen).not.toContain("|------");
+    expect(screen).toContain("[✓] add modes");
+    expect(screen).toContain("[ ] write docs");
+    expect(screen).toContain("│ │ nested quote");
+    expect(screen).toContain("│ • quoted item");
+    expect(screen).toContain("the docs (https://example.com/docs)");
+    expect(screen).toContain("https://x.dev,");
+    expect(screen).toContain("then ship it.");
+    expect(screen).toContain("Escaped: *literal*");
+    expect(screen).toContain("image: diagram (arch.png)");
+    expect(screen).toMatch(/\n\s+bun install/);
+    expect(screen).not.toContain("```");
+    renderer.destroy();
+});
