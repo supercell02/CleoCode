@@ -1,7 +1,9 @@
 import { mkdir, readFile, readdir, stat, writeFile } from "fs/promises";
 import { scrubbedEnv } from "./child-env";
+import { isSecretFile } from "./file-mentions";
+import { formatSkillContent, listSkills, loadSkill, resolveSkillFile } from "./skills";
 import { dirname, isAbsolute, join, relative, resolve } from "path";
-import { toolInputSchemas, Mode, type ModeType } from "@CleoCode/shared";
+import { toolInputSchemas, getModeDefinition, isToolAllowed, type ModeType } from "@CleoCode/shared";
 
 const MAX_FILE_SIZE = 10_000;
 const MAX_RESULTS = 200;
@@ -21,6 +23,21 @@ function resolveInsideCwd(path: string) {
   return { cwd, resolved };
 }
 
+/**
+ * git options that write files, run external programs or read outside the
+ * repository. Review mode's git tool must only read the project.
+ */
+const BLOCKED_GIT_ARGS = ["--output", "--ext-diff", "--textconv", "--no-index", "--exec", "--upload-pack"];
+
+export function checkGitArgs(args: string[]) {
+  for (const arg of args) {
+    const lower = arg.toLowerCase();
+    if (BLOCKED_GIT_ARGS.some((blocked) => lower === blocked || lower.startsWith(`${blocked}=`))) {
+      throw new Error(`git argument ${arg} is not allowed in review mode`);
+    }
+  }
+}
+
 function truncate(value: string, limit: number) {
   return value.length > limit
     ? `${value.slice(0, limit)}\n... (truncated, ${value.length} total chars)`
@@ -32,17 +49,20 @@ export async function executeLocalTool(
   input: unknown,
   mode: ModeType,
 ) {
-  if (
-    mode === Mode.PLAN &&
-    !["readFile", "listDirectory", "glob", "grep"].includes(toolName)
-  ) {
-    throw new Error(`Tool ${toolName} is not allowed in plan mode`);
+  if (!isToolAllowed(mode, toolName)) {
+    throw new Error(
+      `Tool ${toolName} is not allowed in ${getModeDefinition(mode).label} mode`,
+    );
   }
 
   switch (toolName) {
     case "readFile": {
       const { path } = toolInputSchemas.readFile.parse(input);
-      const { resolved } = resolveInsideCwd(path);
+      // Inside the project, or a supporting file of a skill (absolute path
+      // from useSkill), which may live in the home folder.
+      const skillFile = await resolveSkillFile(path);
+      if (skillFile && isSecretFile(skillFile)) throw new Error(`${path} looks like a secrets file`);
+      const resolved = skillFile ?? resolveInsideCwd(path).resolved;
       const content = await readFile(resolved, "utf8");
 
       return content.length > MAX_FILE_SIZE
@@ -175,6 +195,39 @@ export async function executeLocalTool(
 
         await writeFile(resolved, content.replace(oldString, newString), "utf8");
         return { success: true as const, path: relative(cwd, resolved) };
+    }
+    case "skill": {
+        const { name } = toolInputSchemas.skill.parse(input);
+        const skill = await loadSkill(name);
+        if (!skill) {
+          const known = (await listSkills()).map((s) => s.name);
+          throw new Error(
+            `Unable to load skill "${name}". Available: ${known.length ? known.join(", ") : "none"}`,
+          );
+        }
+        return formatSkillContent(skill);
+    }
+    case "git": {
+        const { subcommand, args } = toolInputSchemas.git.parse(input);
+        checkGitArgs(args);
+        const proc = Bun.spawn(["git", "--no-pager", subcommand, ...args], {
+            cwd: resolveInsideCwd(".").resolved,
+            stdout: "pipe",
+            stderr: "pipe",
+            env: scrubbedEnv(process.env, { TERM: "dumb", GIT_PAGER: "cat" }),
+        });
+        const timer = setTimeout(() => proc.kill(), DEFAULT_TIMEOUT);
+        const [stdout, stderr] = await Promise.all([
+            new Response(proc.stdout).text(),
+            new Response(proc.stderr).text(),
+        ]);
+        const exitCode = await proc.exited;
+        clearTimeout(timer);
+        return {
+            stdout: truncate(stdout, MAX_OUTPUT),
+            stderr: truncate(stderr, MAX_OUTPUT),
+            exitCode,
+        };
     }
     case "bash": {
         const { command, timeout= DEFAULT_TIMEOUT } = toolInputSchemas.bash.parse(input);

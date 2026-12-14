@@ -1,4 +1,5 @@
-import { Mode, type ModeType } from "@CleoCode/shared";
+import { type ModeType } from "@CleoCode/shared";
+import { modeColor } from "../../lib/mode-style";
 import { useTheme } from "../../providers/theme";
 import { EmptyBorder } from "../border";
 import { TextAttributes } from "@opentui/core";
@@ -17,7 +18,7 @@ export function UserMessage({ message, mode, attachments = [] }: Props) {
             width="100%"
             alignItems="center">
                 <box border={["left"]}
-                    borderColor={mode === Mode.PLAN ? colors.planMode : colors.primary}
+                    borderColor={modeColor(mode, colors)}
                     width="100%"
                     customBorderChars={{
                         ...EmptyBorder,

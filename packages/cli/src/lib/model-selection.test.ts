@@ -14,7 +14,7 @@ import {
     resolveByokModel,
 } from "@CleoCode/shared";
 
-import { outdatedServerError, prepareChatRequest, type Message } from "../hooks/use-chat";
+import { outdatedServerError, prepareChatRequest, setChatExtensionsForTests, type Message } from "../hooks/use-chat";
 import { configureKeyStoreForTests, deleteKey, setKey, type SecretsBackend } from "./key-store";
 import { lacksTools,
     modelBadges,
@@ -226,6 +226,7 @@ describe("BYOK errors", () => {
 });
 
 describe("chat request (credential header)", () => {
+    setChatExtensionsForTests({ listSkills: async () => [], mcp: null });
     const userMessage = (model: string): Message => ({
         id: "m1",
         role: "user",

@@ -5,14 +5,23 @@
  *   @home      → files and folders anywhere whose name matches "home"
  *                (name starts with it, then contains it, then path contains it)
  *   @src/scr   → entries of src/ starting with "scr" (path-wide search if none)
+ *
+ * Skills are suggested too: matching skills come first for a name query and
+ * after the top level for a bare "@"; "@skill:" lists only skills. Picking one
+ * inserts `@skill:<name>`.
  */
 import { readdir } from "node:fs/promises";
 import { isAbsolute, relative, resolve } from "node:path";
+import { listSkills } from "./skills";
 
 export type MentionMatch = { start: number; end: number; query: string };
-export type MentionCandidate = { path: string; kind: "file" | "directory" };
+export type MentionCandidate =
+    | { path: string; kind: "file" | "directory" }
+    /** `path` is `skill:<name>`, the text inserted after "@". */
+    | { path: string; kind: "skill"; name: string; description: string };
 
-const QUERY_CHARACTER = /[A-Za-z0-9._/\\-]/;
+const QUERY_CHARACTER = /[A-Za-z0-9._/\\:-]/;
+const SKILL_PREFIX = "skill:";
 export const IGNORED_DIRECTORIES = new Set([
     "node_modules", ".git", "dist", "build", "out", "coverage", ".next", ".turbo", ".cache", ".idea", ".vscode",
 ]);
@@ -112,7 +121,42 @@ function searchIndex(entries: MentionCandidate[], query: string): MentionCandida
     return ranked.slice(0, MAX_RESULTS).map((item) => item.entry);
 }
 
-export async function getMentionCandidates(query: string, cwd: string = process.cwd()): Promise<MentionCandidate[]> {
+/** Skills whose name matches: starts with the query first, then contains it. */
+export async function getSkillCandidates(query: string, cwd: string = process.cwd(), home?: string): Promise<MentionCandidate[]> {
+    const q = query.toLowerCase();
+    const ranked: { candidate: MentionCandidate; rank: number }[] = [];
+    for (const skill of await listSkills(cwd, home)) {
+        const name = skill.name.toLowerCase();
+        const rank = q === "" || name.startsWith(q) ? 0 : name.includes(q) ? 1
+            // Descriptions only for longer queries: two letters match almost anything.
+            : q.length >= 3 && skill.description.toLowerCase().includes(q) ? 2 : -1;
+        if (rank < 0) continue;
+        ranked.push({
+            rank,
+            candidate: { path: `${SKILL_PREFIX}${skill.name}`, kind: "skill", name: skill.name, description: skill.description },
+        });
+    }
+    ranked.sort((a, b) => a.rank - b.rank);
+    return ranked.map((item) => item.candidate);
+}
+
+export async function getMentionCandidates(query: string, cwd: string = process.cwd(), home?: string): Promise<MentionCandidate[]> {
+    if (query.toLowerCase().startsWith(SKILL_PREFIX)) {
+        return getSkillCandidates(query.slice(SKILL_PREFIX.length), cwd, home);
+    }
+    const files = await getFileCandidates(query, cwd);
+    // Name queries put matching skills first (there are few, and they are the
+    // likely intent); the bare "@" list keeps the project's top level first.
+    if (query.includes("/") || query.includes(":")) return files;
+    const skills = query === ""
+        ? await getSkillCandidates("", cwd, home)
+        : (await getSkillCandidates(query, cwd, home)).filter((c) => c.kind === "skill" && c.name.toLowerCase().includes(query.toLowerCase()));
+    return query === ""
+        ? [...files.slice(0, Math.max(0, MAX_RESULTS - skills.length)), ...skills]
+        : [...skills, ...files].slice(0, MAX_RESULTS);
+}
+
+async function getFileCandidates(query: string, cwd: string): Promise<MentionCandidate[]> {
     const normalized = query.replace(/\\/g, "/").replace(/^\.\//, "");
     if (normalized.startsWith("/") || normalized.startsWith("..")) return [];
 

@@ -5,6 +5,7 @@ import type { InferResponseType } from "hono/client";
 import { useKeyboard } from "@opentui/react";
 import { type ModeType } from "@CleoCode/shared";
 import { SessionShell } from "../components/session-shell";
+import { ToolApprovalPrompt } from "../components/tool-approval-prompt";
 import { UserMessage, BotMessage , ErrorMessage} from "../components/messages";
 import { useToast } from "../providers/toast";
 import { useChat, InsufficientCreditsError } from "../hooks/use-chat";
@@ -89,7 +90,7 @@ function SessionChat({
 session: SessionData }) {
   const [initialMessages] = useState(() => session.messages as unknown as Message[]);
   const { isTopLayer } = useKeyboardLayer();
-  const { messages, status, sessionUsage, submit, abort , interrupt ,error } = useChat(
+  const { messages, status, sessionUsage, submit, abort , interrupt ,error, pendingApproval, respondToApproval } = useChat(
     session.id, 
     initialMessages
   );
@@ -173,6 +174,15 @@ session: SessionData }) {
       loading={status === "submitted" || status === "streaming"}
       interruptible={status === "submitted" || status === "streaming"}
       usage={sessionUsage}
+      approval={
+        pendingApproval ? (
+          <ToolApprovalPrompt
+            key={pendingApproval.toolCallId}
+            request={pendingApproval}
+            onRespond={respondToApproval}
+          />
+        ) : null
+      }
     >
       {messages.map((msg, index) => (
         <ChatMessage

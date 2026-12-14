@@ -6,6 +6,7 @@ import { Home } from "./screens/home";
 import { NewSession } from "./screens/new-session";
 import { Session } from "./screens/session";
 import { refreshCatalog } from "./lib/catalog";
+import { getMcpManager } from "./lib/mcp";
 
 function AppErrorBoundary() {
   const error = useRouteError();
@@ -44,6 +45,8 @@ function App() {
 
 // Revalidate the cached model catalog in the background (no-op when logged out).
 void refreshCatalog();
+// Connect MCP servers in the background so their tools are ready for the first message.
+getMcpManager();
 
 const renderer = await createCliRenderer({
   targetFps: 60,

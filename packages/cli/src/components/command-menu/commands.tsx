@@ -4,7 +4,9 @@ import {
     ModelsDialogContent,
     SessionDialogContent, 
     ThemeDialogContent,
-    UsageDialogContent } 
+    UsageDialogContent,
+    SkillsDialogContent,
+    McpDialogContent } 
     from "../dialogs";
 import type { Command } from "./types"
 import { openUpgradeCheckout } from "../../lib/upgrade";
@@ -13,11 +15,12 @@ import { clearAuth } from "../../lib/auth";
 export const COMMANDS: Command[]=[
     {
        name:"agents",
-        description:"Switch agents",
+        description:"Switch mode: Build, Plan, Ask, Review, Debug, YOLO",
         value:"/agents" ,
         action: (ctx) => {
             ctx.dialog.open({
-                title: "Select agent",
+                title: "Select mode",
+                width: 80,
                 children: <AgentsDialogContent currentMode={ctx.mode} onSelectMode={ctx.setMode} />
             })
         }
@@ -31,6 +34,30 @@ export const COMMANDS: Command[]=[
                 title: "Select Model",
                 width: 100,
                 children: <ModelsDialogContent mode={ctx.mode} currentModel={ctx.model} onSelectModel={ctx.setModel} />
+            })
+        }
+    },
+    {
+        name:"skills",
+        description:"Show your skills; pick one to mention it with @skill:",
+        value:"/skills",
+        action: (ctx) => {
+            ctx.dialog.open({
+                title: "Skills",
+                width: 100,
+                children: <SkillsDialogContent onUseSkill={(name) => ctx.insertText(`@skill:${name} `)} />
+            })
+        }
+    },
+    {
+        name:"mcp",
+        description:"Show MCP servers and their tools; trust project servers",
+        value:"/mcp",
+        action: (ctx) => {
+            ctx.dialog.open({
+                title: "MCP servers",
+                width: 100,
+                children: <McpDialogContent />
             })
         }
     },

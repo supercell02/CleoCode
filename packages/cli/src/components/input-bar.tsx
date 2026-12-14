@@ -21,7 +21,7 @@ import { useDialog } from "../providers/dialog";
 import { useTheme } from "../providers/theme";
 import { useNavigate } from "react-router";
 import { usePromptConfig } from "../providers/prompt-config";
-import { Mode } from "@CleoCode/shared";
+import { modeColor } from "../lib/mode-style";
 import {
   findActiveMention,
   getMentionCandidates,
@@ -52,7 +52,7 @@ function FileMentionMenu({
     return (
       <box paddingX={1}>
         <text attributes={TextAttributes.DIM}>
-          No matching files or folders
+          No matching files, folders or skills
         </text>
       </box>
     );
@@ -76,11 +76,14 @@ function FileMentionMenu({
             <box flexGrow={1} overflow="hidden" flexShrink={1}>
               <text selectable={false} fg={isSelected ? "black" : "white"}>
                 {candidate.path}
+                {candidate.kind === "skill" && candidate.description ? (
+                  <span fg={isSelected ? "black" : "gray"}>  {candidate.description}</span>
+                ) : null}
               </text>
             </box>
             <box width={8} alignItems="flex-end" flexShrink={0}>
-              <text selectable={false} fg={isSelected ? "black" : "gray"}>
-                {candidate.kind === "directory" ? "Folder" : "File"}
+              <text selectable={false} fg={isSelected ? "black" : candidate.kind === "skill" ? colors.info : "gray"}>
+                {candidate.kind === "directory" ? "Folder" : candidate.kind === "skill" ? "Skill" : "File"}
               </text>
             </box>
           </box>
@@ -236,6 +239,7 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
           model,
           setModel,
           sessionUsage: usage ?? null,
+          insertText: (text: string) => textareaRef.current?.insertText(text),
         });
       } else {
         textarea.insertText(command.value + " ");
@@ -380,7 +384,7 @@ export function InputBar({ onSubmit, disabled, usage }: Props) {
     <box width="100%" alignItems="center">
       <box
         border={["left"]}
-        borderColor={mode === Mode.BUILD ? colors.primary : colors.planMode}
+        borderColor={modeColor(mode, colors)}
         customBorderChars={{
           ...EmptyBorder,
           vertical: "┃",

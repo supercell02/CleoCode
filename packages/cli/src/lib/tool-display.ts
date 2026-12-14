@@ -6,6 +6,7 @@
  *   → List src                 ← Edit src/index.ts
  *   ✱ Glob "**\/*.tsx" in .     ← Write notes.md
  *   $ bun test                 ⚙ Some Tool key=value
+ *   $ git diff --stat
  */
 
 export type ToolSummary = {
@@ -70,6 +71,12 @@ export function summarizeToolCall(toolName: string, rawInput: unknown): ToolSumm
                 detail: clip(str(input, "command")),
                 ...(description ? { note: clip(description, 60) } : {}),
             };
+        }
+        case "skill":
+            return { icon: "✦", title: "Skill", detail: clip(str(input, "name")) };
+        case "git": {
+            const args = Array.isArray(input.args) ? input.args.filter((arg) => typeof arg === "string") : [];
+            return { icon: "$", title: "", detail: clip(["git", str(input, "subcommand"), ...args].join(" ")) };
         }
         default: {
             const args = Object.entries(input)
