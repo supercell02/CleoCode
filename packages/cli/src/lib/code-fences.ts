@@ -1,12 +1,14 @@
 /**
  * Splits an answer into prose and fenced code blocks (``` or ~~~).
  * An unclosed fence (still streaming) runs to the end as an open code block.
+ * A fence may be indented (a code block inside a list item): that indent is
+ * removed from the code lines.
  */
 export type AnswerSegment =
     | { kind: "text"; text: string }
     | { kind: "code"; code: string; lang: string; closed: boolean };
 
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([^\s`]*)[^\n]*$/;
+const FENCE = /^([ \t]*)(`{3,}|~{3,})\s*([^\s`]*)[^\n]*$/;
 
 export function splitCodeFences(text: string): AnswerSegment[] {
     const segments: AnswerSegment[] = [];
@@ -15,6 +17,7 @@ export function splitCodeFences(text: string): AnswerSegment[] {
     let code: string[] | null = null;
     let fence = "";
     let lang = "";
+    let indent = "";
 
     const flushProse = () => {
         const joined = prose.join("\n").replace(/^\n+|\s+$/g, "");
@@ -28,8 +31,9 @@ export function splitCodeFences(text: string): AnswerSegment[] {
             if (open) {
                 flushProse();
                 code = [];
-                fence = open[1]!;
-                lang = open[2] ?? "";
+                indent = open[1]!;
+                fence = open[2]!;
+                lang = open[3] ?? "";
             } else {
                 prose.push(line);
             }
@@ -40,7 +44,7 @@ export function splitCodeFences(text: string): AnswerSegment[] {
             segments.push({ kind: "code", code: code.join("\n"), lang, closed: true });
             code = null;
         } else {
-            code.push(line);
+            code.push(line.startsWith(indent) ? line.slice(indent.length) : line.trimStart());
         }
     }
     if (code !== null) segments.push({ kind: "code", code: code.join("\n"), lang, closed: false });
