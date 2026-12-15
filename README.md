@@ -50,9 +50,16 @@ Empowering developers and teams with:
     cd CleoCode
     ```
 
-2. **Install dependencies**
+2. **Configure**
+    ```bash
+    cp .env.example .env
+    ```
+    Fill in `.env` (see [docs/configuration.md](docs/configuration.md)). `DATABASE_URL` must be set before installing.
+
+3. **Install dependencies and create the tables**
     ```bash
     bun install
+    bun run db:push
     ```
 
 ---
