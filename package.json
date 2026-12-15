@@ -5,6 +5,7 @@
   "scripts": {
     "dev:cli": "bun run --watch packages/cli/src/index.tsx",
     "dev:server": "bun run --hot packages/server/src/index.ts",
+    "db:push": "bun run --cwd packages/database db:push",
     "build:cli": "bun run --filter @CleoCode/cli build",
     "link:cli": "bun run build:cli && cd packages/cli && bun link"
   },

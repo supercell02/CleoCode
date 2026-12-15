@@ -7,7 +7,8 @@
         "./client": "./src/client.ts"
     },
     "scripts": {
-        "db:generate": "bunx prisma@7.10.0 generate"
+        "db:generate": "bunx prisma@7.10.0 generate",
+        "db:push": "bunx prisma@7.10.0 db push"
     },
     "devDependencies": {
         "@types/pg": "^8.23.1",
