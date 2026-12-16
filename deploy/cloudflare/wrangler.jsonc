@@ -1,0 +1,27 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "cleocode-server",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-12-15",
+  // Per-request logs can include headers, and the CLI sends users' provider keys
+  // in one. Keep invocation logs off; console output is still logged.
+  "observability": {
+    "enabled": true,
+    "logs": { "enabled": true, "invocation_logs": false }
+  },
+  "containers": [
+    {
+      "class_name": "CleoCodeServer",
+      "scheduling_policy": "durable_object",
+      "images": {
+        "base": { "dockerfile": "./Dockerfile", "build_context": "../.." }
+      }
+    }
+  ],
+  "durable_objects": {
+    "bindings": [{ "name": "SERVER", "class_name": "CleoCodeServer" }]
+  },
+  "exports": {
+    "CleoCodeServer": { "type": "durable-object", "storage": "sqlite" }
+  }
+}
