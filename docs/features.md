@@ -143,7 +143,7 @@ Cost estimation (`incoming features/cost estimation.md`) has shipped; see "Token
 Priority backlog from the 2026-10-01 scan (15 dep vulns + F-01–F-17 findings):
 
 - LLM `bash` sandbox + human approval, strip secrets from child env (F-01).
-- Sentry DSN to env, remove `/debug-sentry` (F-02; `sendDefaultPii:false` + scrubbing shipped with BYOK).
+- Sentry DSN to env (F-02; `/debug-sentry` removed; `sendDefaultPii:false` + scrubbing shipped with BYOK).
 - Signed OAuth `state`, nonce/port validation (F-03).
 - `findFirst({id,userId})` ownership fix + IDOR test (F-05).
 - Rate-limit, body-limit, zod caps, message history cap, CORS (F-06).
